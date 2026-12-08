@@ -164,6 +164,10 @@ const runSafe = <A extends object, E extends object>(
  * Methods return result envelopes over the original success and error payloads.
  * Use `result.success` or `result.failure` to branch between outcomes.
  *
+ * An [application user ID](https://passlock.dev/rest-api/#application-user-ids) is a string of 1–256 ASCII letters,
+ * digits, underscores or hyphens. Passlock preserves case and leading zeroes.
+ * Invalid IDs return `@error/BadRequest` with a diagnostic message.
+ *
  * @example
  * ```ts
  * import { Passlock } from "@passlock/server";
@@ -414,9 +418,9 @@ export class Passlock {
     return updatePasskeys(request, this.#config)
   }
 
-  /** Permanently delete all remote credentials for an application user.
-   * Deleted user IDs cannot be reused. Forward the success payload to the user’s browser
-   * for best-effort passkey removal. See {@link deleteUser}.
+  /** Delete the credentials and pending mailbox challenges for an application user.
+   * Wait for cleanup before reusing the ID. Forward the success payload to the user’s
+   * browser for best-effort passkey removal. See {@link deleteUser}.
    *
    * @category Users
    */
@@ -1103,13 +1107,18 @@ export {
 } from "./totp/totp.js"
 
 /**
- * Atomically delete all Passlock passkeys and TOTP authenticators for a user.
- * Repeated calls succeed. Deleted user IDs cannot be reused for registration.
+ * Atomically delete a user's Passlock passkeys, TOTP authenticators, and pending
+ * user-bound mailbox challenges. Outstanding user-bound operations are invalidated.
+ *
+ * Wait for cleanup before reusing the exact ID. Repeating deletion before
+ * recreation returns an empty signal list. Finish outstanding delete retries
+ * before recreation, because retrying after recreation deletes the replacement account.
+ *
  * Requests exceeding the backend transaction limit fail without partial deletion.
  * Your application manages its own account records. Forward the success payload
  * to the affected user’s browser and pass it to the Browser SDK’s `deletePasskeys`
- * method to signal local passkey removal. Repeated calls return an empty signal list.
- * @param options Application user ID resolved from trusted server state.
+ * method to signal local passkey removal.
+ * @param options The [application user ID](https://passlock.dev/rest-api/#application-user-ids) resolved from trusted server state.
  * @param config Passlock tenancy, API key and optional endpoint.
  * @returns A promise resolving to a {@link Result} with {@link UserCredentialsDeleted}
  * on success. Expected failures are {@link BadRequestError}, {@link ForbiddenError},

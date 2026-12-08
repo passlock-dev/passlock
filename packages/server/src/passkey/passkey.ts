@@ -18,7 +18,13 @@ import {
 } from "../schemas/index.js"
 import * as PasskeySchemas from "../schemas/passkey.js"
 import type { satisfy } from "../schemas/satisfy.js"
-import { type AuthenticatedOptions, UnexpectedError } from "../shared.js"
+import {
+  ApplicationUserId,
+  type AuthenticatedOptions,
+  applicationUserIdBadRequest,
+  UnexpectedError,
+  validateApplicationUserId,
+} from "../shared.js"
 
 /* Passkey */
 
@@ -343,8 +349,7 @@ export interface AuthorizePasskeyRegistrationOptions {
   rpName: string
 
   /**
-   * Custom user ID from your application. This becomes the immutable Passlock
-   * user ID for the passkey created from the authorized registration.
+   * The [application user ID](https://passlock.dev/rest-api/#application-user-ids) that owns the new passkey.
    */
   userId: string
 
@@ -447,6 +452,7 @@ export const authorizePasskeyRegistration = (
 ): Effect.Effect<AuthorizedPasskeyRegistration, BadRequestError | ForbiddenError> =>
   pipe(
     Effect.gen(function* () {
+      yield* validateApplicationUserId(options.userId)
       const baseUrl = config.endpoint ?? "https://api.passlock.dev"
       const { tenancyId } = config
 
@@ -505,7 +511,7 @@ export interface AuthorizePasskeyAuthenticationOptions {
   rpId: string
 
   /**
-   * Optional custom user ID from your application.
+   * Optional [application user ID](https://passlock.dev/rest-api/#application-user-ids) for account-scoped authentication.
    */
   userId?: string | undefined
 
@@ -621,6 +627,9 @@ export const authorizePasskeyAuthentication = (
 ): Effect.Effect<AuthorizedPasskeyAuthentication, BadRequestError | ForbiddenError> =>
   pipe(
     Effect.gen(function* () {
+      if (options.userId !== undefined && options.userId !== null) {
+        yield* validateApplicationUserId(options.userId)
+      }
       const baseUrl = config.endpoint ?? "https://api.passlock.dev"
       const { tenancyId } = config
 
@@ -726,7 +735,7 @@ export const getPasskey = (
  */
 export interface UpdatePasskeysOptions {
   /**
-   * Custom user ID whose passkeys should be updated.
+   * The [application user ID](https://passlock.dev/rest-api/#application-user-ids) whose passkeys should be updated.
    */
   userId: string
   /**
@@ -767,6 +776,7 @@ export const updatePasskeys = (
 ): Effect.Effect<PreparedPasskeyUpdate, BadRequestError | ForbiddenError> =>
   pipe(
     Effect.gen(function* () {
+      yield* validateApplicationUserId(options.userId)
       const baseUrl = config.endpoint ?? "https://api.passlock.dev"
       const { tenancyId } = config
 
@@ -821,7 +831,7 @@ export type DeletePasskeysOptions =
     }
   | {
       /**
-       * Custom user ID whose passkeys should be deleted.
+       * The [application user ID](https://passlock.dev/rest-api/#application-user-ids) whose passkeys should be deleted.
        */
       userId: string
       passkeyIds?: never
@@ -850,6 +860,7 @@ export const deletePasskeys = (
 ): Effect.Effect<PreparedPasskeyDeletion, BadRequestError | ForbiddenError> =>
   pipe(
     Effect.gen(function* () {
+      if (options.userId !== undefined) yield* validateApplicationUserId(options.userId)
       const baseUrl = config.endpoint ?? "https://api.passlock.dev"
       const { tenancyId } = config
 
@@ -891,7 +902,7 @@ export const deletePasskeys = (
  */
 export interface PrunePasskeysOptions {
   /**
-   * Custom user ID whose currently accepted passkeys should be snapshotted.
+   * The [application user ID](https://passlock.dev/rest-api/#application-user-ids) whose accepted passkeys should be snapshotted.
    */
   userId: string
 }
@@ -919,6 +930,7 @@ export const prunePasskeys = (
 ): Effect.Effect<PreparedPasskeyPruning, BadRequestError | ForbiddenError> =>
   pipe(
     Effect.gen(function* () {
+      yield* validateApplicationUserId(options.userId)
       const baseUrl = config.endpoint ?? "https://api.passlock.dev"
       const { tenancyId } = config
 
@@ -1044,7 +1056,9 @@ export const listPasskeys = (
  */
 export type UserCredentialsDeleted = {
   readonly _tag: "UserCredentialsDeleted"
-  /** WebAuthn signals for the passkeys deleted by this request. Repeated deletions return an empty list. */
+  /** WebAuthn signals for the passkeys deleted by this request.
+   * Repeating deletion before account recreation returns an empty list.
+   */
   readonly passkeyDeletionSignals: ReadonlyArray<{
     readonly rpId: string
     readonly credentialId: string
@@ -1060,12 +1074,10 @@ export class UserCredentialsDeletionError extends Schema.TaggedError<UserCredent
 ) {}
 
 /**
- * Permanently delete a user's passkeys and TOTP authenticators together.
- * Resolve userId from trusted application state. Repeated calls succeed, and
- * deleted tenancy/user IDs cannot be reused for credential registration.
- * The backend rejects operations exceeding its transaction size limit without
- * partial deletion. Forward the successful response to the user’s browser for optional passkey removal.
- * This does not participate in a transaction with your application's database.
+ * Delete the live credentials and pending user-bound mailbox challenges for an
+ * [application user ID](https://passlock.dev/rest-api/#application-user-ids) resolved from trusted server state.
+ * Wait for cleanup before reusing the ID and finish outstanding deletion retries
+ * before recreation. Retrying after recreation deletes the replacement account.
  * @internal
  */
 export const deleteUser = (
@@ -1077,22 +1089,10 @@ export const deleteUser = (
   BadRequestError | ForbiddenError | UnauthorizedError | UserCredentialsDeletionError
 > =>
   Effect.gen(function* () {
-    const input = yield* Schema.decodeUnknownEffect(
-      Schema.Struct({
-        userId: Schema.String.check(
-          Schema.makeFilter(
-            (value) =>
-              value.trim().length > 0 &&
-              value !== "." &&
-              value !== ".." &&
-              new TextEncoder().encode(value).length <= 256 &&
-              !/[\p{Cc}\p{Cs}]/u.test(value)
-          )
-        ),
-      })
-    )(options, { onExcessProperty: "error" }).pipe(
-      Effect.mapError(() => new BadRequestError({ message: "Invalid user ID" }))
-    )
+    const input = yield* Schema.decodeUnknownEffect(Schema.Struct({ userId: ApplicationUserId }))(
+      options,
+      { onExcessProperty: "error" }
+    ).pipe(Effect.mapError(applicationUserIdBadRequest))
     const url = new URL(
       `/v2/${encodeURIComponent(config.tenancyId)}/users/${encodeURIComponent(input.userId)}`,
       config.endpoint ?? "https://api.passlock.dev"

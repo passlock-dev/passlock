@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { ApplicationUserId } from "../shared.js"
 
 /*
  * Important. We don't use `type X = typeof X.Type` because it won't generate
@@ -51,7 +52,7 @@ export type PasskeyAuthenticationMediation = typeof PasskeyAuthenticationMediati
 export const AuthorizePasskeyRegistrationOptions = Schema.Struct({
   rpId: Schema.String,
   rpName: Schema.String,
-  userId: Schema.String,
+  userId: ApplicationUserId,
   username: Schema.String,
   displayName: Schema.optional(Schema.String),
   excludeCredentials: Schema.optional(Schema.Array(Schema.String)),
@@ -99,7 +100,7 @@ export type AuthorizedPasskeyRegistration = typeof AuthorizedPasskeyRegistration
  */
 export const AuthorizePasskeyAuthenticationOptions = Schema.Struct({
   rpId: Schema.String,
-  userId: Schema.optional(Schema.String),
+  userId: Schema.optional(ApplicationUserId),
   allowCredentials: Schema.optional(Schema.Array(Schema.String)),
   userVerification: Schema.optional(UserVerification),
   timeout: Schema.optional(Schema.Number),

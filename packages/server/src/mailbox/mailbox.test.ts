@@ -1,5 +1,5 @@
 import { describe, it, vi } from "@effect/vitest"
-import { Effect, Layer, pipe } from "effect"
+import { Effect, Layer, pipe, Result } from "effect"
 import { expect } from "vitest"
 import { getHeaderValue } from "../../test/utils.js"
 import { NetworkFetch } from "../network.js"
@@ -141,6 +141,24 @@ describe(createMailboxChallenge.name, () => {
         purpose: "LOGIN_CODE",
         sendEmail: true,
       })
+    })
+  )
+
+  it.effect("rejects an invalid user-scoped challenge before making a request", () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<typeof globalThis.fetch>()
+      const userId = "rejected@example.com"
+      const result = yield* createMailboxChallenge(
+        { email: "user@example.com", purpose: "LOGIN_CODE", userId },
+        { apiKey, tenancyId },
+        Layer.succeed(NetworkFetch, fetch)
+      ).pipe(Effect.result)
+      expect(Result.isFailure(result) && result.failure).toMatchObject({
+        _tag: "@error/BadRequest",
+        message: expect.stringContaining("A-Z"),
+      })
+      expect(JSON.stringify(result)).not.toContain(userId)
+      expect(fetch).not.toHaveBeenCalled()
     })
   )
 

@@ -16,9 +16,7 @@ import { type AuthenticatedOptions, UnexpectedError } from "../shared.js"
  * @category TOTP
  */
 export type CreateTotpAuthenticatorOptions = {
-  /** Case-sensitive application user ID from trusted server state, up to 256 UTF-8 bytes.
-   * Must contain a non-whitespace character.
-   */
+  /** The [application user ID](https://passlock.dev/rest-api/#application-user-ids) resolved from trusted server state. */
   userId: string
   /** Brand label shown in the authenticator app. Must be 1–128 UTF-8 bytes after trimming and cannot contain colons or control characters. */
   issuer: string
@@ -63,7 +61,7 @@ export type VerifyTotpOptions = ConfirmTotpAuthenticatorOptions
  * @category TOTP
  */
 export type GetTotpAuthenticatorOptions = {
-  /** Exact application account key resolved from trusted server state. */
+  /** The [application user ID](https://passlock.dev/rest-api/#application-user-ids) resolved from trusted server state. */
   userId: string
   /** The authenticator's returned `id`, consisting of 15 lowercase ASCII letters or digits. */
   authenticatorId: string
@@ -73,7 +71,7 @@ export type GetTotpAuthenticatorOptions = {
  * @category TOTP
  */
 export type ListTotpAuthenticatorsOptions = {
-  /** Exact application account key resolved from trusted server state. */
+  /** The [application user ID](https://passlock.dev/rest-api/#application-user-ids) resolved from trusted server state. */
   userId: string
   /** Opaque cursor from the preceding page for the same tenancy and user. Omit for the first page. */
   cursor?: string

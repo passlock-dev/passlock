@@ -21,7 +21,7 @@ import {
   NotFoundError,
 } from "../schemas/errors.js"
 import type { satisfy } from "../schemas/satisfy.js"
-import type { AuthenticatedOptions } from "../shared.js"
+import { type AuthenticatedOptions, validateApplicationUserId } from "../shared.js"
 
 /**
  * JSON-compatible metadata stored alongside a mailbox challenge.
@@ -272,7 +272,7 @@ export interface CreateMailboxChallengeOptions {
   purpose: string
 
   /**
-   * Optional user ID associated with the challenge.
+   * Optional [application user ID](https://passlock.dev/rest-api/#application-user-ids). Omit it for an email-scoped challenge.
    */
   userId?: string | undefined
 
@@ -345,6 +345,8 @@ export const createMailboxChallenge = (
       const { tenancyId } = config
       const { email, name, purpose, userId, metadata, invalidateOthers, skipRateLimit, sendEmail } =
         options
+
+      if (userId !== undefined && userId !== null) yield* validateApplicationUserId(userId)
 
       const url = new URL(`/v2/${tenancyId}/challenges`, baseUrl)
       const response = yield* fetchNetwork(

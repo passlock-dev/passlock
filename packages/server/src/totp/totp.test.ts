@@ -6,7 +6,7 @@ import { NetworkFetch } from "../network.js"
 import * as Totp from "./totp.js"
 
 const id = "abc123def456ghi"
-const userId = " User /+?&é "
+const userId = "User_42-west"
 const cursor = "opaque /+=&?cursor"
 const identity = { userId, authenticatorId: id }
 const submission = { ...identity, code: "012345" }
@@ -41,8 +41,8 @@ const authErrors = ["Unauthorized", "Forbidden", "BadRequest"]
 const cases = [
   {
     name: "create",
-    fn: (layer: Layer.Layer<NetworkFetch>) =>
-      Totp.createTotpAuthenticator(createInput, config, layer),
+    fn: (layer: Layer.Layer<NetworkFetch>, owner = userId) =>
+      Totp.createTotpAuthenticator({ ...createInput, userId: owner }, config, layer),
     method: "POST",
     path: "/authenticators",
     body: createInput,
@@ -53,8 +53,8 @@ const cases = [
   },
   {
     name: "confirm",
-    fn: (layer: Layer.Layer<NetworkFetch>) =>
-      Totp.confirmTotpAuthenticator(submission, config, layer),
+    fn: (layer: Layer.Layer<NetworkFetch>, owner = userId) =>
+      Totp.confirmTotpAuthenticator({ ...submission, userId: owner }, config, layer),
     method: "POST",
     path: `/authenticators/${id}/confirm`,
     body: { userId, code: "012345" },
@@ -74,7 +74,8 @@ const cases = [
   },
   {
     name: "verify",
-    fn: (layer: Layer.Layer<NetworkFetch>) => Totp.verifyTotp(submission, config, layer),
+    fn: (layer: Layer.Layer<NetworkFetch>, owner = userId) =>
+      Totp.verifyTotp({ ...submission, userId: owner }, config, layer),
     method: "POST",
     path: "/verify",
     body: submission,
@@ -92,7 +93,8 @@ const cases = [
   },
   {
     name: "get",
-    fn: (layer: Layer.Layer<NetworkFetch>) => Totp.getTotpAuthenticator(identity, config, layer),
+    fn: (layer: Layer.Layer<NetworkFetch>, owner = userId) =>
+      Totp.getTotpAuthenticator({ ...identity, userId: owner }, config, layer),
     method: "GET",
     path: `/authenticators/${id}`,
     body: undefined,
@@ -103,8 +105,8 @@ const cases = [
   },
   {
     name: "list",
-    fn: (layer: Layer.Layer<NetworkFetch>) =>
-      Totp.listTotpAuthenticators({ userId, cursor }, config, layer),
+    fn: (layer: Layer.Layer<NetworkFetch>, owner = userId) =>
+      Totp.listTotpAuthenticators({ userId: owner, cursor }, config, layer),
     method: "GET",
     path: "/authenticators",
     body: undefined,
@@ -115,7 +117,8 @@ const cases = [
   },
   {
     name: "delete",
-    fn: (layer: Layer.Layer<NetworkFetch>) => Totp.deleteTotpAuthenticator(identity, config, layer),
+    fn: (layer: Layer.Layer<NetworkFetch>, owner = userId) =>
+      Totp.deleteTotpAuthenticator({ ...identity, userId: owner }, config, layer),
     method: "DELETE",
     path: `/authenticators/${id}`,
     body: undefined,
@@ -154,6 +157,22 @@ const invoke = (
 
 describe("TOTP transport", () => {
   for (const operation of cases) {
+    it.effect(`${operation.name}: rejects invalid application IDs before making a request`, () =>
+      Effect.gen(function* () {
+        const fetch = reply(operation.response)
+        const layer = Layer.succeed(NetworkFetch, fetch)
+        for (const rejected of ["rejected@example.com", "User_42\n"]) {
+          const request: Effect.Effect<unknown, unknown> = operation.fn(layer, rejected)
+          const result = yield* Effect.result(request)
+          expect(Result.isFailure(result) && result.failure).toMatchObject({
+            _tag: "@error/BadRequest",
+          })
+          expect(JSON.stringify(result)).not.toContain(rejected)
+        }
+        expect(fetch).not.toHaveBeenCalled()
+      })
+    )
+
     it.effect(`${operation.name}: exact HTTP request, public response and one network call`, () =>
       Effect.gen(function* () {
         const fetchImpl = reply(

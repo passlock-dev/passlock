@@ -4,7 +4,7 @@ import { NetworkFetch } from "../network.js"
 import { deleteUser } from "./passkey.js"
 
 const config = { tenancyId: "Tenant /", apiKey: "test-key", endpoint: "https://custom.example" }
-const userId = " User /+?&#%;é %2F "
+const userId = "User_42-west"
 
 const passkeyDeletionSignals = [
   { rpId: "login.example", credentialId: "YQ" },
@@ -13,25 +13,26 @@ const passkeyDeletionSignals = [
 const deleted = { _tag: "UserCredentialsDeleted", passkeyDeletionSignals }
 
 describe("user credential deletion", () => {
-  it("preserves opaque IDs, authenticates and sends one deletion request", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(deleted))
-    const value = await Effect.runPromise(
-      deleteUser({ userId }, config, Layer.succeed(NetworkFetch, fetch))
-    )
-    expect(value).toEqual(deleted)
-    expect(fetch).toHaveBeenCalledTimes(1)
-    const call = fetch.mock.calls[0]
-    if (!call) throw new Error("Expected a deletion request")
-    const [target, init] = call
-    const url = new URL(String(target))
-    expect(url.pathname).toBe(
-      "/v2/Tenant%20%2F/users/%20User%20%2F%2B%3F%26%23%25%3B%C3%A9%20%252F%20"
-    )
-    expect(url.search).toBe("")
-    expect(init?.method?.toLowerCase()).toBe("delete")
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-key")
-    expect(init?.redirect).toBe("error")
-  })
+  it.each(["0", "00042", "12345", userId, userId.toLowerCase(), "credentials", "X".repeat(256)])(
+    "preserves the exact ID %j and sends one authenticated deletion request",
+    async (userId) => {
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(deleted))
+      const value = await Effect.runPromise(
+        deleteUser({ userId }, config, Layer.succeed(NetworkFetch, fetch))
+      )
+      expect(value).toEqual(deleted)
+      expect(fetch).toHaveBeenCalledTimes(1)
+      const call = fetch.mock.calls[0]
+      if (!call) throw new Error("Expected a deletion request")
+      const [target, init] = call
+      const url = new URL(String(target))
+      expect(url.pathname).toBe(`/v2/Tenant%20%2F/users/${userId}`)
+      expect(url.search).toBe("")
+      expect(init?.method?.toLowerCase()).toBe("delete")
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-key")
+      expect(init?.redirect).toBe("error")
+    }
+  )
 
   it("accepts success responses from servers predating device signals", async () => {
     const fetch = vi.fn(async () => Response.json({ _tag: "UserCredentialsDeleted" }))
@@ -57,17 +58,36 @@ describe("user credential deletion", () => {
     })
   }
 
-  it.each(["", ".", ".."])(
-    "rejects an unusable path segment %j before sending a request",
-    async (userId) => {
-      const fetch = vi.fn<typeof globalThis.fetch>()
-      const result = await Effect.runPromise(
-        deleteUser({ userId }, config, Layer.succeed(NetworkFetch, fetch)).pipe(Effect.result)
+  it.each([
+    12345,
+    null,
+    "",
+    "x".repeat(257),
+    " User",
+    "User ",
+    ".",
+    "..",
+    "a/b",
+    "%2F",
+    "private@example.com",
+    "é",
+    "User\n",
+    "User\r",
+    "User\u2028",
+    "User\u2029",
+  ])("rejects an invalid ID %j before sending a request", async (userId) => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const result = await Effect.runPromise(
+      deleteUser({ userId: userId as string }, config, Layer.succeed(NetworkFetch, fetch)).pipe(
+        Effect.result
       )
-      expect(Result.isFailure(result)).toBe(true)
-      expect(fetch).not.toHaveBeenCalled()
-    }
-  )
+    )
+    expect(Result.isFailure(result) && result.failure).toMatchObject({
+      _tag: "@error/BadRequest",
+      message: "userId must be a string of 1–256 characters using A-Z, a-z, 0-9, _ or -",
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  })
 
   it("exposes result envelopes through class and standalone APIs", async () => {
     vi.stubGlobal(

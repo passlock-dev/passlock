@@ -1,7 +1,7 @@
 import { describe, it } from "@effect/vitest"
 import { getHeaderValue } from "@test/utils.js"
-import { Effect, Layer, pipe, Schema, Stream } from "effect"
-import { expect } from "vitest"
+import { Effect, Layer, pipe, Result, Schema, Stream } from "effect"
+import { expect, vi } from "vitest"
 import { NetworkFetch } from "../network.js"
 import type { Passkey, PasskeyEncoded } from "../schemas/passkey.js"
 import * as PasskeySchemas from "../schemas/passkey.js"
@@ -136,6 +136,37 @@ const preparedPasskeyPruningResponse: PreparedPasskeyPruning = {
   expiresAt: 1_700_000_000_000,
   warnings: [],
 }
+
+describe("application user IDs in passkey requests", () => {
+  it.effect("rejects invalid IDs without a request or disclosure", () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<typeof globalThis.fetch>()
+      const layer = Layer.succeed(NetworkFetch, fetch)
+      const config = { apiKey, tenancyId }
+      const userId = "rejected@example.com"
+      const operations: ReadonlyArray<Effect.Effect<unknown, unknown>> = [
+        authorizePasskeyRegistration(
+          { rpId: "example.com", rpName: "Example", username: "alice", userId },
+          config,
+          layer
+        ),
+        authorizePasskeyAuthentication({ rpId: "example.com", userId }, config, layer),
+        updatePasskeys({ userId, username: "alice" }, config, layer),
+        deletePasskeys({ userId }, config, layer),
+        prunePasskeys({ userId }, config, layer),
+      ]
+      for (const request of operations) {
+        const result = yield* Effect.result(request)
+        expect(Result.isFailure(result) && result.failure).toMatchObject({
+          _tag: "@error/BadRequest",
+          message: expect.stringContaining("A-Z"),
+        })
+        expect(JSON.stringify(result)).not.toContain(userId)
+      }
+      expect(fetch).not.toHaveBeenCalled()
+    })
+  )
+})
 
 describe(authorizePasskeyRegistration.name, () => {
   it("requires an RP ID in the authorization schema", () => {

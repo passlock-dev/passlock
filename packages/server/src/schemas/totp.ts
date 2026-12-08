@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { ApplicationUserId } from "../shared.js"
 
 const utf8 = new TextEncoder()
 const validText = (value: string) => {
@@ -20,7 +21,8 @@ const text = (max: number, label = false, colon = false) =>
       )
     })
   )
-const UserId = text(256)
+// Retain response decoding for IDs recorded by earlier servers.
+const StoredUserId = text(256)
 const Id = Schema.String.check(Schema.isPattern(/^[a-z0-9]{15}$/))
 const Algorithm = Schema.Literals(["SHA1", "SHA256", "SHA512"])
 const Digits = Schema.Literals([6, 8])
@@ -28,7 +30,7 @@ const Period = Schema.Literals([30, 60])
 const Window = Schema.Literals([0, 1])
 
 export const CreateTotpAuthenticatorOptions = Schema.Struct({
-  userId: UserId,
+  userId: ApplicationUserId,
   issuer: text(128, true, true),
   username: text(128, true, true),
   displayName: Schema.optionalKey(text(120, true)),
@@ -44,7 +46,10 @@ export const CreateTotpAuthenticatorOptions = Schema.Struct({
     Schema.Int.check(Schema.isBetween({ minimum: 300, maximum: 1800 }))
   ),
 })
-export const GetTotpAuthenticatorOptions = Schema.Struct({ userId: UserId, authenticatorId: Id })
+export const GetTotpAuthenticatorOptions = Schema.Struct({
+  userId: ApplicationUserId,
+  authenticatorId: Id,
+})
 export const DeleteTotpAuthenticatorOptions = GetTotpAuthenticatorOptions
 export const VerifyTotpOptions = Schema.Struct({
   ...GetTotpAuthenticatorOptions.fields,
@@ -52,13 +57,13 @@ export const VerifyTotpOptions = Schema.Struct({
 })
 export const ConfirmTotpAuthenticatorOptions = VerifyTotpOptions
 export const ListTotpAuthenticatorsOptions = Schema.Struct({
-  userId: UserId,
+  userId: ApplicationUserId,
   cursor: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
 })
 
 export const TotpAuthenticatorDetails = Schema.TaggedStruct("TotpAuthenticator", {
   id: Id,
-  userId: UserId,
+  userId: StoredUserId,
   issuer: Schema.String,
   username: Schema.String,
   displayName: Schema.optionalKey(Schema.String),
@@ -91,7 +96,7 @@ export const TotpAuthenticatorConfirmed = Schema.TaggedStruct("TotpAuthenticator
   authenticator: ActiveTotpAuthenticator,
 })
 export const TotpVerified = Schema.TaggedStruct("TotpVerified", {
-  userId: UserId,
+  userId: StoredUserId,
   authenticatorId: Id,
   verifiedAt: Schema.Int,
 })

@@ -40,6 +40,21 @@ Node 20+ (If running Node)
 
 ## Usage
 
+### Application user IDs
+
+Send `userId` as a string of 1–256 ASCII letters, digits, underscores or hyphens.
+For example, use `"12345"`, `"00042"` or `"User_42-west"`. Passlock matches the
+exact ID within the tenancy and preserves case and leading zeroes. If your
+account IDs use other characters, assign a stable ID in this format and use it
+throughout the account lifecycle.
+
+Use the same ID for passkey registration, account-scoped authentication, passkey
+updates, deletion and pruning, user-bound mailbox challenges, TOTP, and account
+deletion. Omit `userId` for discoverable authentication or when using passkey
+IDs alone. Mailbox challenges without a `userId` are scoped to the email address.
+Both the SDK and the REST API reject invalid IDs with `@error/BadRequest`.
+See the [REST user ID contract][application-user-ids].
+
 ### Authorize a passkey registration
 
 Create passkey registrations from your backend after you have authenticated the
@@ -52,21 +67,20 @@ Choose `rpId` in your backend for each prepared ceremony. It is not configured
 through tenancy passkey settings.
 
 ```ts
-import { authorizePasskeyRegistration } from "@passlock/server"
+import { Passlock } from "@passlock/server"
 
-const result = await authorizePasskeyRegistration(
-  {
-    rpId: "example.com",
-    rpName: "Example App",
-    userId: "user_123",
-    username: "user@example.com",
-    displayName: "User Example",
-  },
-  {
-    apiKey: process.env.PASSLOCK_API_KEY!,
-    tenancyId: "your-tenancy-id",
-  }
-)
+const passlock = new Passlock({
+  apiKey: process.env.PASSLOCK_API_KEY!,
+  tenancyId: "your-tenancy-id",
+})
+
+const result = await passlock.authorizePasskeyRegistration({
+  rpId: "example.com",
+  rpName: "Example App",
+  userId: "12345",
+  username: "user@example.com",
+  displayName: "User Example",
+})
 
 if (result.success) {
   return {
@@ -83,6 +97,23 @@ it after it is sent to the browser.
 
 Please see the [Quick start guide](https://passlock.dev/getting-started/) for a complete registration
 and verification flow.
+
+### Delete an application user
+
+Resolve the ID from trusted server state and call `deleteUser` to delete the
+user's Passlock credentials and pending user-bound mailbox challenges.
+
+```ts
+const result = await passlock.deleteUser({ userId: "User_42-west" })
+
+if (result.success) {
+  return result.value // Send to the user's browser for optional passkey removal.
+}
+```
+
+Wait for cleanup before reusing the exact ID. Finish outstanding delete retries
+before recreation. A retry after recreation deletes the replacement account.
+See the [REST deletion contract][delete-a-user].
 
 ## TOTP authenticators
 
@@ -120,7 +151,7 @@ const passlock = new Passlock({
 
 // Resolve this account from your authenticated server session.
 const enrollment = await passlock.createTotpAuthenticator({
-  userId: account.id,
+  userId: account.id, // For example, "User_42-west".
   issuer: "Example App",
   username: account.email,
   displayName: "Work phone",
@@ -183,10 +214,8 @@ verification consumes the code step. Reuse returns `TotpCodeAlreadyUsed`, includ
 when a later accepted step has invalidated the submitted step. There is no successful
 `valid: false` result. An unknown network outcome must not be treated as success.
 
-`userId` is an opaque, case-sensitive 1–256 UTF-8-byte application account key;
-whitespace-only values and control characters are rejected. It is not an email
-address or a Passlock user record. The SDK does not trim or normalize it. `issuer`
-and `username` are authenticator labels: the server trims them, enforces 1–128
+Use the same [application user ID][application-user-ids] across TOTP operations.
+`issuer` and `username` are authenticator labels: the server trims them, enforces 1–128
 UTF-8 bytes, and rejects colons/control characters. Optional `displayName` is a
 trimmed nickname of 1–120 UTF-8 bytes. Null options, unknown fields, malformed
 15-character lowercase alphanumeric authenticator IDs and non-ASCII codes fail
@@ -238,3 +267,5 @@ flow; never infer that the operation failed to commit or grant access speculativ
 A replay error after a lost verification response is not proof of authentication.
 
 [browser]: https://www.npmjs.com/package/@passlock/browser
+[application-user-ids]: https://passlock.dev/rest-api/#application-user-ids
+[delete-a-user]: https://passlock.dev/rest-api/#delete-a-user
