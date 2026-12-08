@@ -1051,8 +1051,8 @@ export const listPasskeys = (
     Effect.provide(fetchLayer)
   )
 
-/** All remote credentials were deleted. Application account data is managed separately.
- * @category Passkeys
+/** The live Passlock user deletion committed. Historical cleanup runs in the background.
+ * @category Users
  */
 export type UserCredentialsDeleted = {
   readonly _tag: "UserCredentialsDeleted"
@@ -1065,8 +1065,9 @@ export type UserCredentialsDeleted = {
   }>
 }
 
-/** A conflict, transaction size limit, or temporarily unavailable deletion service.
- * @category Passkeys
+/** A deletion conflict or transaction size limit (HTTP 409), or a temporarily
+ * unavailable deletion service (HTTP 503).
+ * @category Users
  */
 export class UserCredentialsDeletionError extends Schema.TaggedError<UserCredentialsDeletionError>()(
   "@error/UserCredentialsDeletion",

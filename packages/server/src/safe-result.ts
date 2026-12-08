@@ -35,7 +35,7 @@ export type Err<E extends object> = E & {
  *
  * @example
  * ```ts
- * const result = passlock.exchangeCode({ code });
+ * const result = await passlock.exchangeCode({ code });
  *
  * if (result.success) {
  *   console.log(result.value);

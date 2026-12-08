@@ -68,7 +68,7 @@
   },
   "dependencies": {
     "effect": "catalog:",
-    "jose": "^6.2.18"
+    "jose": "^6.3.0"
   },
   "devDependencies": {
     "@biomejs/biome": "catalog:",

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added user management functions to `@passlock/server`
+
 ### Changed
 
 - Ensure developer supplied User IDs match `[a-zA-Z0-9-_]+`

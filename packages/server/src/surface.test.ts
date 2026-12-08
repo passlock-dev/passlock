@@ -57,6 +57,10 @@ describe("public surface", () => {
       | "deletePasskeys"
       | "deleteUser"
       | "deleteUserCredentials"
+      | "listUsers"
+      | "getUser"
+      | "listUserEvents"
+      | "suspendUser"
       | "prunePasskeys"
       | "getPasskey"
       | "listPasskeys"
@@ -89,6 +93,52 @@ describe("public surface", () => {
     expectTypeOf(isChallengeRateLimitedError).toBeFunction()
     expectTypeOf(isMailboxChallengeCreated).toBeFunction()
     expectTypeOf(isMailboxChallengeDetails).toBeFunction()
+  })
+
+  it("exports user management options, results and narrowing guards", () => {
+    type DirectoryError =
+      | Root.BadRequestError
+      | Root.UnauthorizedError
+      | Root.ForbiddenError
+      | Root.UserUnavailableError
+    type DetailError = DirectoryError | Root.NotFoundError
+    type AccountError = DetailError | Root.UserConflictError
+
+    expectTypeOf<Parameters<typeof Root.listUsers>>().toEqualTypeOf<
+      [Root.ListUsersOptions, Root.AuthenticatedOptions]
+    >()
+    expectTypeOf<Parameters<typeof Root.getUser>>().toEqualTypeOf<
+      [Root.GetUserOptions, Root.AuthenticatedOptions]
+    >()
+    expectTypeOf<Parameters<typeof Root.listUserEvents>>().toEqualTypeOf<
+      [Root.ListUserEventsOptions, Root.AuthenticatedOptions]
+    >()
+    expectTypeOf<Parameters<typeof Root.suspendUser>>().toEqualTypeOf<
+      [Root.SuspendUserOptions, Root.AuthenticatedOptions]
+    >()
+
+    expectTypeOf<ReturnType<typeof Root.listUsers>>().toEqualTypeOf<
+      Promise<Result<Root.FindAllUsers, DirectoryError>>
+    >()
+    expectTypeOf<ReturnType<typeof Root.getUser>>().toEqualTypeOf<
+      Promise<Result<Root.User, DetailError>>
+    >()
+    expectTypeOf<ReturnType<typeof Root.listUserEvents>>().toEqualTypeOf<
+      Promise<Result<Root.FindAllUserEvents, AccountError>>
+    >()
+    expectTypeOf<ReturnType<typeof Root.suspendUser>>().toEqualTypeOf<
+      Promise<Result<Root.UserSuspended, AccountError>>
+    >()
+
+    const assertNarrowing = (result: Awaited<ReturnType<typeof Root.listUserEvents>>) => {
+      if (result.success) {
+        expectTypeOf(result.value.records).toEqualTypeOf<readonly Root.UserEvent[]>()
+      } else if (result.error._tag === "@error/UserConflict") {
+        expectTypeOf(result.error).toEqualTypeOf<Root.UserConflictError>()
+      }
+    }
+    expectTypeOf(assertNarrowing).toBeFunction()
+    expectTypeOf<Root.FindAllUsers["records"]>().toEqualTypeOf<readonly Root.UserSummary[]>()
   })
 
   it("returns Result envelopes from root functions", () => {

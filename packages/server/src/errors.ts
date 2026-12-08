@@ -414,3 +414,23 @@ export type TotpRateLimitedError = {
  * @category TOTP
  */
 export const isTotpRateLimitedError = isTagged<TotpRateLimitedError>("@error/TotpRateLimited")
+
+/** The user's account changed while the request was in progress.
+ * @category Users
+ */
+export type UserConflictError = { _tag: "@error/UserConflict"; message: string }
+
+/** Type guard for {@link UserConflictError}.
+ * @category Users
+ */
+export const isUserConflictError = isTagged<UserConflictError>("@error/UserConflict")
+
+/** User management storage is temporarily unavailable.
+ * @category Users
+ */
+export type UserUnavailableError = { _tag: "@error/UserUnavailable"; message: string }
+
+/** Type guard for {@link UserUnavailableError}.
+ * @category Users
+ */
+export const isUserUnavailableError = isTagged<UserUnavailableError>("@error/UserUnavailable")

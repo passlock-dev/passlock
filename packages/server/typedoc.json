@@ -36,7 +36,16 @@
   "categorizeByGroup": false,
   "readme": "none",
   "cleanOutputDir": true,
-  "categoryOrder": ["Clients", "Passkeys", "Principal", "Mailbox", "TOTP", "Authentication", "*"],
+  "categoryOrder": [
+    "Clients",
+    "Users",
+    "Passkeys",
+    "Principal",
+    "Mailbox",
+    "TOTP",
+    "Authentication",
+    "*"
+  ],
   "groupOrder": ["Functions", "Interfaces", "Classes", "*"],
   "sort": ["kind", "instance-first", "source-order"],
   "navigationLinks": {

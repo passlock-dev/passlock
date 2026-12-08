@@ -8,6 +8,14 @@
  *
  * **Note:** unexpected runtime failures may still throw.
  *
+ * ### Application user IDs
+ *
+ * Supply `userId` as a string of 1–256 ASCII characters from `[A-Za-z0-9_-]`.
+ * Passlock matches IDs exactly within a tenancy,
+ * preserving case and leading zeroes. For example, `"00042"` and
+ * `"User_42-west"` are valid. Invalid IDs return `@error/BadRequest`.
+ * See the [REST API reference](https://passlock.dev/rest-api/#application-user-ids).
+ *
  * @example
  * ```ts
  * // Using the Passlock class
@@ -54,6 +62,15 @@
  *
  * @categoryDescription Passkeys
  * Functions and related types for managing passkeys.
+ *
+ * @categoryDescription Users
+ * Manage Passlock users from your server with a tenancy API key. Passlock
+ * discovers users from activity tied to an application user ID, such as passkey
+ * registration, TOTP enrollment, or creation of a user-bound mailbox challenge.
+ * New users become visible once Passlock processes that activity. List users,
+ * read their details and events, suspend them, or delete them.
+ * Expected failures resolve with `result.failure` and `result.error`.
+ * Unexpected request or response failures reject the promise.
  *
  * @categoryDescription Mailbox
  * Functions and related types for managing mailbox one-time-code challenges.
@@ -145,6 +162,7 @@ import type { ExtendedPrincipal, Principal } from "./schemas/principal.js"
 import type { AuthenticatedOptions, PasslockOptions } from "./shared.js"
 
 import * as Totp from "./totp/totp.js"
+import * as Users from "./user/user.js"
 
 const runSafe = <A extends object, E extends object>(
   effect: Effect.Effect<A, E>
@@ -164,9 +182,8 @@ const runSafe = <A extends object, E extends object>(
  * Methods return result envelopes over the original success and error payloads.
  * Use `result.success` or `result.failure` to branch between outcomes.
  *
- * An [application user ID](https://passlock.dev/rest-api/#application-user-ids) is a string of 1–256 ASCII letters,
- * digits, underscores or hyphens. Passlock preserves case and leading zeroes.
- * Invalid IDs return `@error/BadRequest` with a diagnostic message.
+ * See the [application user ID format](https://passlock.dev/rest-api/#application-user-ids)
+ * for methods that take a `userId`.
  *
  * @example
  * ```ts
@@ -192,6 +209,76 @@ export class Passlock {
 
   constructor(config: AuthenticatedOptions) {
     this.#config = { ...config }
+  }
+
+  /** List up to 25 directory entries. See {@link listUsers} for pagination.
+   * @example
+   * ```ts
+   * let cursor: string | null = null;
+   * do {
+   *   const result = await passlock.listUsers(cursor === null ? {} : { cursor });
+   *   if (result.failure) throw new Error(result.error.message);
+   *   for (const user of result.value.records) await processUser(user);
+   *   cursor = result.value.cursor;
+   * } while (cursor !== null);
+   * ```
+   * @category Users
+   */
+  listUsers(options: Users.ListUsersOptions): ReturnType<typeof listUsers> {
+    return listUsers(options, this.#config)
+  }
+
+  /** Read the latest known details and current suspension state. See {@link getUser}.
+   * @example
+   * ```ts
+   * const result = await passlock.getUser({ userId: "User_42-west" });
+   * if (result.success) console.log(result.value.suspended);
+   * else handleUserError(result.error);
+   * ```
+   * @category Users
+   */
+  getUser(options: Users.GetUserOptions): ReturnType<typeof getUser> {
+    return getUser(options, this.#config)
+  }
+
+  /** Read one page of retained activity. See {@link listUserEvents}.
+   * @example
+   * ```ts
+   * const userId = "User_42-west";
+   * let cursor: string | null = null;
+   * do {
+   *   const result = await passlock.listUserEvents(cursor === null ? { userId } : { userId, cursor });
+   *   if (result.failure) throw new Error(result.error.message);
+   *   await processEvents(result.value.records);
+   *   cursor = result.value.cursor;
+   * } while (cursor !== null);
+   * ```
+   * @category Users
+   */
+  listUserEvents(options: Users.ListUserEventsOptions): ReturnType<typeof listUserEvents> {
+    return listUserEvents(options, this.#config)
+  }
+
+  /** Suspend the current account. See {@link suspendUser} for effects and retry guidance.
+   * @example
+   * ```ts
+   * import { isUserConflictError } from "@passlock/server";
+   *
+   * const userId = "User_42-west";
+   * const result = await passlock.suspendUser({ userId }).catch(() => undefined);
+   * if (result === undefined || (result.failure && isUserConflictError(result.error))) {
+   *   // The account may have changed. Confirm the intended account before retrying.
+   *   await confirmIntendedAccount(userId);
+   * } else if (result.success) {
+   *   await revokeApplicationSessions(result.value.userId);
+   * } else {
+   *   handleUserError(result.error);
+   * }
+   * ```
+   * @category Users
+   */
+  suspendUser(options: Users.SuspendUserOptions): ReturnType<typeof suspendUser> {
+    return suspendUser(options, this.#config)
   }
 
   /** Start enrollment and return the pending authenticator and setup material.
@@ -264,9 +351,8 @@ export class Passlock {
    * `message.text`.
    *
    * Persist `challengeId` and `secret` so you can call
-   * {@link verifyMailboxChallenge} later. Pass `sendEmail: true` to ask
-   * Passlock to send the generated email, or omit it to keep the generate-only
-   * behavior and deliver the returned `code` or `message` yourself.
+   * {@link verifyMailboxChallenge} later. Passlock sends the email by default.
+   * Set `sendEmail: false` to deliver the returned `code` or `message` yourself.
    * Invalid request bodies, including invalid recipient display names, are
    * returned as bad request errors.
    *
@@ -418,9 +504,17 @@ export class Passlock {
     return updatePasskeys(request, this.#config)
   }
 
-  /** Delete the credentials and pending mailbox challenges for an application user.
-   * Wait for cleanup before reusing the ID. Forward the success payload to the user’s
-   * browser for best-effort passkey removal. See {@link deleteUser}.
+  /** Delete an application user and their live Passlock credentials atomically.
+   * See {@link deleteUser} for cleanup, retries, and browser passkey signalling.
+   *
+   * @example
+   * ```ts
+   * const result = await passlock.deleteUser({ userId: "User_42-west" });
+   * if (result.failure) throw new Error(result.error.message);
+   * await removeApplicationAccount();
+   * // This payload can be returned to the affected user's browser.
+   * const deletionSignals = result.value;
+   * ```
    *
    * @category Users
    */
@@ -563,9 +657,8 @@ export class Passlock {
  * `message.text`.
  *
  * Persist `challengeId` and `secret` so you can call
- * {@link verifyMailboxChallenge} later. Pass `sendEmail: true` to ask Passlock
- * to send the generated email, or omit it to keep the generate-only behavior
- * and deliver the returned `code` or `message` yourself.
+ * {@link verifyMailboxChallenge} later. Passlock sends the email by default.
+ * Set `sendEmail: false` to deliver the returned `code` or `message` yourself.
  * Invalid request bodies, including invalid recipient display names, are
  * returned as bad request errors.
  *
@@ -1106,18 +1199,99 @@ export {
   isTotpVerified,
 } from "./totp/totp.js"
 
+/** List one page of application users, including suspended users.
+ * Start with an empty options object. Pass the opaque cursor back unchanged
+ * for the same tenancy. Continue until it is `null`, even when a page contains
+ * zero records. Recently created users and recent activity may take time to appear.
+ * @category Users
+ */
+export const listUsers = (
+  options: Users.ListUsersOptions,
+  config: AuthenticatedOptions
+): Promise<Result<Users.FindAllUsers, Users.ListUsersError>> =>
+  runSafe(Users.listUsers(options, config))
+
+/** Fetch aliases, last activity and the current suspension status for one application user.
+ * Returns {@link NotFoundError} if the ID has no visible account in the tenancy,
+ * including after deletion commits.
+ * @category Users
+ */
+export const getUser = (
+  options: Users.GetUserOptions,
+  config: AuthenticatedOptions
+): Promise<Result<Users.User, Users.GetUserError>> => runSafe(Users.getUser(options, config))
+
+/** Read one page of retained activity for the current account.
+ * Omit `cursor` for the first page. Pass the same user ID and returned cursor
+ * for the next page. Continue until the cursor is `null`, even when a page
+ * contains zero records. Start again if the account is deleted and recreated
+ * under the same ID. Recent events may take time to appear.
+ * @category Users
+ */
+export const listUserEvents = (
+  options: Users.ListUserEventsOptions,
+  config: AuthenticatedOptions
+): Promise<Result<Users.FindAllUserEvents, Users.ListUserEventsError>> =>
+  runSafe(Users.listUserEvents(options, config))
+
+/** Suspend the current account for an application user ID.
+ * Suspension blocks Passlock passkey and TOTP enrollment and authentication,
+ * and the creation and verification of user-bound mailbox challenges. Revoke
+ * any sessions issued by your application separately.
+ *
+ * A request to suspend an already suspended account succeeds. Read the
+ * committed status with {@link getUser}. The activity event can appear later.
+ *
+ * The SDK sends one request. If your application reuses IDs, confirm that the
+ * ID still identifies the intended account before retrying after a conflict or
+ * ambiguous outcome.
+ * @category Users
+ */
+export const suspendUser = (
+  options: Users.SuspendUserOptions,
+  config: AuthenticatedOptions
+): Promise<Result<Users.UserSuspended, Users.SuspendUserError>> =>
+  runSafe(Users.suspendUser(options, config))
+
+export type { UserConflictError, UserUnavailableError } from "./errors.js"
+export { isUserConflictError, isUserUnavailableError } from "./errors.js"
+export type {
+  FindAllUserEvents,
+  FindAllUsers,
+  GetUserError,
+  GetUserOptions,
+  ListUserEventsError,
+  ListUserEventsOptions,
+  ListUsersError,
+  ListUsersOptions,
+  SuspendUserError,
+  SuspendUserOptions,
+  User,
+  UserEvent,
+  UserSummary,
+  UserSuspended,
+} from "./user/user.js"
+export { isFindAllUserEvents, isFindAllUsers, isUser, isUserSuspended } from "./user/user.js"
+
 /**
- * Atomically delete a user's Passlock passkeys, TOTP authenticators, and pending
- * user-bound mailbox challenges. Outstanding user-bound operations are invalidated.
+ * Atomically delete a user's Passlock passkeys, TOTP authenticators, and unexpired
+ * pending mailbox challenges explicitly linked to that user. At commit, the
+ * user is hidden from the directory and their outstanding passkey ceremonies,
+ * principal codes, and prepared passkey management instructions become unusable.
+ * Previously issued ID tokens can still pass offline verification until expiry.
  *
- * Wait for cleanup before reusing the exact ID. Repeating deletion before
- * recreation returns an empty signal list. Finish outstanding delete retries
- * before recreation, because retrying after recreation deletes the replacement account.
+ * Passlock removes remaining historical records, including retained activity,
+ * in the background. Wait for cleanup before reusing the exact ID. A missing-user
+ * result from {@link getUser} can occur while cleanup is still running. A repeated
+ * deletion before recreation succeeds with an empty signal list, so it cannot
+ * recover signals from a lost response. Finish outstanding deletion retries
+ * before recreation. A retry after recreation deletes the replacement account.
  *
- * Requests exceeding the backend transaction limit fail without partial deletion.
- * Your application manages its own account records. Forward the success payload
- * to the affected user’s browser and pass it to the Browser SDK’s `deletePasskeys`
- * method to signal local passkey removal.
+ * A concurrent change or transaction size limit can cause the request to fail
+ * before any records are deleted. Your application manages its account records
+ * and sessions separately. Forward `result.value` from a successful response
+ * to the affected user's browser and pass it to `deletePasskeys` from
+ * `@passlock/browser` for best-effort removal from the user's password manager.
  * @param options The [application user ID](https://passlock.dev/rest-api/#application-user-ids) resolved from trusted server state.
  * @param config Passlock tenancy, API key and optional endpoint.
  * @returns A promise resolving to a {@link Result} with {@link UserCredentialsDeleted}
@@ -1130,7 +1304,7 @@ export const deleteUser = (options: { userId: string }, config: AuthenticatedOpt
 
 /**
  * @deprecated Use {@link deleteUser} instead.
- * @category Passkeys
+ * @category Users
  */
 export const deleteUserCredentials = deleteUser
 

@@ -299,11 +299,8 @@ export interface CreateMailboxChallengeOptions {
   /**
    * Ask Passlock to send the generated one-time-code email.
    *
-   * When omitted or `true` emails will be sent via the Passlock infrastructure
-   *
-   * When set to false challenge creation keeps the generate-only
-   * behavior and no email is sent by Passlock. The returned `code` and
-   * `message` remain available for custom delivery in either mode.
+   * Passlock sends the email when this is omitted or `true`. Set it to `false`
+   * to deliver the one-time `code` or rendered `message` yourself.
    */
   sendEmail?: boolean | undefined
 }
@@ -319,8 +316,7 @@ export interface CreateMailboxChallengeOptions {
  * {@link verifyMailboxChallenge}. Use the raw `code` if you want to render
  * your own email content instead of sending the provided message body.
  *
- * Pass `sendEmail: true` to ask Passlock to send the generated email. Omitting
- * `sendEmail`, or passing `false`, preserves the generate-only behavior.
+ * Passlock sends the email by default. Set `sendEmail: false` for custom delivery.
  *
  * @param options Mailbox challenge-specific request options.
  * @param config Shared Passlock configuration for the request.
