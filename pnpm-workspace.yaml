@@ -19,8 +19,6 @@ catalog:
 
 overrides:
   "drizzle-kit@0.31.11>@esbuild-kit/esm-loader": "-"
-  minimatch@>=7.0.0 <11.0.1: ^11.0.1
-  minimatch@>=7.4.0 <=11.0.7: ^11.0.8
 
 linkWorkspacePackages: true
 preferWorkspacePackages: true

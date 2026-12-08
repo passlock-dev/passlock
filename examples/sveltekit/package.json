@@ -1,6 +1,6 @@
 {
 	"name": "@passlock/sveltekit-example",
-	"version": "2.13.0",
+	"version": "2.14.0",
 	"private": true,
 	"description": "SvelteKit app making full use of passkeys along with email based one time login codes",
 	"type": "module",
@@ -30,8 +30,8 @@
 		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
 		"@lucide/svelte": "^1.88.0",
-		"@passlock/browser": "^2.13.0",
-		"@passlock/server": "^2.13.0",
+		"@passlock/browser": "^2.14.0",
+		"@passlock/server": "^2.14.0",
 		"@sveltejs/adapter-node": "^6.0.7",
 		"@sveltejs/kit": "^3.5.1",
 		"@sveltejs/load-config": "^0.2.3",
