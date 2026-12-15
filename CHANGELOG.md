@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.14.1] - 2026-12-15
+
+### Added
+
+(Minor) The Sveltekit demo now generates the `UserID` before sending the signup mailbox challenge. This allows Passlock to immediately delete the challenge if the user subsequently deletes their account.
+
+### Changed
+
+Upgrade dependencies
+
 ## [2.14.0] - 2026-12-08
 
 ### Added
@@ -142,7 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   await passlock.authorizePasskeyAuthentication({
     rpId: 'example.com',
     ...
-  });  
+  });
   ```
 
 ## [2.6.0] - 2026-06-10
