@@ -229,6 +229,9 @@ overrides:
   minimatch@>=7.0.0 <11.0.1: ^11.0.1
   minimatch@>=7.4.0 <=11.0.7: ^11.0.8
 
+patchedDependencies:
+  typedoc@0.28.20: b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8
+
 importers:
 
   .:
@@ -399,10 +402,10 @@ importers:
         version: 4.23.16
       typedoc:
         specifier: 'catalog:'
-        version: 0.28.20(typescript@6.0.3)
+        version: 0.28.20(patch_hash=b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8)(typescript@6.0.3)
       typedoc-plugin-markdown:
         specifier: 'catalog:'
-        version: 4.14.1(typedoc@0.28.20(typescript@6.0.3))
+        version: 4.14.1(typedoc@0.28.20(patch_hash=b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8)(typescript@6.0.3))
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -488,10 +491,10 @@ importers:
         version: 4.23.16
       typedoc:
         specifier: 'catalog:'
-        version: 0.28.20(typescript@6.0.3)
+        version: 0.28.20(patch_hash=b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8)(typescript@6.0.3)
       typedoc-plugin-markdown:
         specifier: 'catalog:'
-        version: 4.14.1(typedoc@0.28.20(typescript@6.0.3))
+        version: 4.14.1(typedoc@0.28.20(patch_hash=b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8)(typescript@6.0.3))
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -4722,11 +4725,11 @@ snapshots:
   typebox@1.4.9:
     optional: true
 
-  typedoc-plugin-markdown@4.14.1(typedoc@0.28.20(typescript@6.0.3)):
+  typedoc-plugin-markdown@4.14.1(typedoc@0.28.20(patch_hash=b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8)(typescript@6.0.3)):
     dependencies:
-      typedoc: 0.28.20(typescript@6.0.3)
+      typedoc: 0.28.20(patch_hash=b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8)(typescript@6.0.3)
 
-  typedoc@0.28.20(typescript@6.0.3):
+  typedoc@0.28.20(patch_hash=b23d27e2e7c28e7b544a4b9853b0a3fb73ea03f41da10b3753a8c08c6e69ccd8)(typescript@6.0.3):
     dependencies:
       '@gerrit0/mini-shiki': 3.23.0
       lunr: 2.3.9

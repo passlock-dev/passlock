@@ -32,3 +32,5 @@ allowBuilds:
   msgpackr-extract: true
 
 minimumReleaseAge: 1440
+patchedDependencies:
+  typedoc@0.28.20: patches/typedoc@0.28.20.patch
