@@ -25,7 +25,7 @@ export type TotpSdk = Pick<
 	| 'verifyTotp'
 	| 'deleteTotpAuthenticator'
 >;
-export type TotpActor = { userId: number; sessionId: string; email: string };
+export type TotpActor = { userId: string; sessionId: string; email: string };
 
 const domainError = (failure: { _tag: string; retryAfterSeconds?: number }) => {
 	switch (failure._tag) {
@@ -80,21 +80,21 @@ export const createTotpFlows = ({ store, sdk }: { store: TotpStore; sdk: TotpSdk
 		id: string,
 		record: { id: string; userId: string; status: string }
 	) => {
-		if (record.id !== id || record.userId !== String(actor.userId) || record.status !== 'active')
+		if (record.id !== id || record.userId !== actor.userId || record.status !== 'active')
 			throw unavailable();
 		if (!(await store.activate(actor.userId, id))) throw unavailable();
 	};
 	return {
 		async enroll(actor: TotpActor, displayName: string) {
 			const result = await sdk.createTotpAuthenticator({
-				userId: String(actor.userId),
+				userId: actor.userId,
 				issuer: 'Passlock example',
 				username: actor.email,
 				displayName
 			});
 			if (result.failure) throw domainError(result.error);
 			const { authenticator, setup } = result.value;
-			if (authenticator.userId !== String(actor.userId)) throw unavailable();
+			if (authenticator.userId !== actor.userId) throw unavailable();
 			await store.insert({
 				authenticatorId: authenticator.id,
 				userId: actor.userId,
@@ -124,7 +124,7 @@ export const createTotpFlows = ({ store, sdk }: { store: TotpStore; sdk: TotpSdk
 				throw new TotpFlowError(409, 'Enrollment expired or needs a status check.');
 			// An uncertain confirmation requires MFA conservatively until reconciled or removed.
 			const result = await sdk.confirmTotpAuthenticator({
-				userId: String(actor.userId),
+				userId: actor.userId,
 				authenticatorId: id,
 				code
 			});
@@ -151,7 +151,7 @@ export const createTotpFlows = ({ store, sdk }: { store: TotpStore; sdk: TotpSdk
 			if (row.status !== 'confirming')
 				throw new TotpFlowError(409, 'No uncertain confirmation to check.');
 			const result = await sdk.getTotpAuthenticator({
-				userId: String(actor.userId),
+				userId: actor.userId,
 				authenticatorId: id
 			});
 			if (result.failure) throw domainError(result.error);
@@ -165,7 +165,7 @@ export const createTotpFlows = ({ store, sdk }: { store: TotpStore; sdk: TotpSdk
 		async remove(actor: TotpActor, id: string) {
 			await owned(actor, id);
 			const result = await sdk.deleteTotpAuthenticator({
-				userId: String(actor.userId),
+				userId: actor.userId,
 				authenticatorId: id
 			});
 			if (result.failure && result._tag !== '@error/NotFound') throw domainError(result.error);
@@ -179,12 +179,12 @@ export const createTotpFlows = ({ store, sdk }: { store: TotpStore; sdk: TotpSdk
 			if (code.length !== row.digits)
 				throw new TotpFlowError(400, `Enter the ${row.digits}-digit code exactly as shown.`);
 			const result = await sdk.verifyTotp({
-				userId: String(actor.userId),
+				userId: actor.userId,
 				authenticatorId: id,
 				code
 			});
 			if (result.failure) throw domainError(result.error);
-			if (result.value.userId !== String(actor.userId) || result.value.authenticatorId !== id)
+			if (result.value.userId !== actor.userId || result.value.authenticatorId !== id)
 				throw unavailable();
 		},
 		async verify(token: string, id: string, code: string) {
@@ -200,12 +200,12 @@ export const createTotpFlows = ({ store, sdk }: { store: TotpStore; sdk: TotpSdk
 						`Enter the ${credential.digits}-digit code exactly as shown.`
 					);
 				const result = await sdk.verifyTotp({
-					userId: String(login.userId),
+					userId: login.userId,
 					authenticatorId: id,
 					code
 				});
 				if (result.failure) throw domainError(result.error);
-				if (result.value.userId !== String(login.userId) || result.value.authenticatorId !== id)
+				if (result.value.userId !== login.userId || result.value.authenticatorId !== id)
 					throw unavailable();
 				const session = await store.finishLogin(token, id);
 				if (!session) throw expired();

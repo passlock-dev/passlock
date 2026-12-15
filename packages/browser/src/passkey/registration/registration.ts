@@ -231,10 +231,7 @@ export const verifyCredential = (
  * @category Passkeys (errors)
  */
 export type RegistrationError =
-  | PasskeyUnsupportedError
-  | DuplicatePasskeyError
-  | OtherPasskeyError
-  | NetworkError
+  PasskeyUnsupportedError | DuplicatePasskeyError | OtherPasskeyError | NetworkError
 
 /**
  * Trigger local passkey registration from a server-authorized registration token,

@@ -321,10 +321,7 @@ const VerifyTotpErrorSchema = Schema.Union([
  * @category TOTP
  */
 export type GetTotpAuthenticatorError =
-  | Errors.UnauthorizedError
-  | Errors.ForbiddenError
-  | Errors.BadRequestError
-  | Errors.NotFoundError
+  Errors.UnauthorizedError | Errors.ForbiddenError | Errors.BadRequestError | Errors.NotFoundError
 const GetTotpAuthenticatorErrorSchema = Schema.Union([
   Unauthorized,
   Forbidden,
@@ -336,9 +333,7 @@ const GetTotpAuthenticatorErrorSchema = Schema.Union([
  * @category TOTP
  */
 export type ListTotpAuthenticatorsError =
-  | Errors.UnauthorizedError
-  | Errors.ForbiddenError
-  | Errors.BadRequestError
+  Errors.UnauthorizedError | Errors.ForbiddenError | Errors.BadRequestError
 const ListTotpAuthenticatorsErrorSchema = Schema.Union([
   Unauthorized,
   Forbidden,
@@ -349,10 +344,7 @@ const ListTotpAuthenticatorsErrorSchema = Schema.Union([
  * @category TOTP
  */
 export type DeleteTotpAuthenticatorError =
-  | Errors.UnauthorizedError
-  | Errors.ForbiddenError
-  | Errors.BadRequestError
-  | Errors.NotFoundError
+  Errors.UnauthorizedError | Errors.ForbiddenError | Errors.BadRequestError | Errors.NotFoundError
 const DeleteTotpAuthenticatorErrorSchema = Schema.Union([
   Unauthorized,
   Forbidden,

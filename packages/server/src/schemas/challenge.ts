@@ -4,12 +4,7 @@ const EmailRegex = /^[^@]+@[^@]+.[^@]+$/
 const PurposeRegex = /^[A-Za-z0-9._:-]{1,64}$/
 
 type ChallengeMetadataValue =
-  | string
-  | number
-  | boolean
-  | null
-  | ReadonlyArray<ChallengeMetadataValue>
-  | ChallengeMetadata
+  string | number | boolean | null | ReadonlyArray<ChallengeMetadataValue> | ChallengeMetadata
 
 /**
  * JSON-compatible metadata stored alongside a mailbox challenge.

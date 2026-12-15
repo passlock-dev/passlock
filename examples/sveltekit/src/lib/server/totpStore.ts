@@ -14,9 +14,9 @@ export type LocalTotpAuthenticator = typeof authenticators.$inferSelect;
 
 /** SQLite stores only ownership, lifecycle metadata and hashed, short-lived login tokens. */
 export const createTotpStore = (database: typeof db, now = Date.now) => {
-	const list = (userId: number) =>
+	const list = (userId: string) =>
 		database.select().from(authenticators).where(eq(authenticators.userId, userId));
-	const get = async (userId: number, id: string) =>
+	const get = async (userId: string, id: string) =>
 		(
 			await database
 				.select()
@@ -41,7 +41,7 @@ export const createTotpStore = (database: typeof db, now = Date.now) => {
 		get,
 		pending,
 		insert: (record: LocalTotpAuthenticator) => database.insert(authenticators).values(record),
-		claimEnrollment: async (userId: number, id: string, sessionId: string) =>
+		claimEnrollment: async (userId: string, id: string, sessionId: string) =>
 			(
 				await database
 					.update(authenticators)
@@ -57,7 +57,7 @@ export const createTotpStore = (database: typeof db, now = Date.now) => {
 					)
 					.returning()
 			)[0],
-		restoreEnrollment: (userId: number, id: string) =>
+		restoreEnrollment: (userId: string, id: string) =>
 			database
 				.update(authenticators)
 				.set({ status: 'pending' })
@@ -68,7 +68,7 @@ export const createTotpStore = (database: typeof db, now = Date.now) => {
 						eq(authenticators.status, 'confirming')
 					)
 				),
-		activate: (userId: number, id: string) =>
+		activate: (userId: string, id: string) =>
 			database.transaction(async (tx) => {
 				const result = await tx
 					.update(authenticators)
@@ -79,7 +79,7 @@ export const createTotpStore = (database: typeof db, now = Date.now) => {
 				await tx.delete(logins).where(eq(logins.userId, userId));
 				return result[0];
 			}),
-		remove: (userId: number, id: string) =>
+		remove: (userId: string, id: string) =>
 			database.transaction(async (tx) => {
 				await tx
 					.delete(authenticators)
@@ -87,7 +87,7 @@ export const createTotpStore = (database: typeof db, now = Date.now) => {
 				await tx.delete(logins).where(eq(logins.userId, userId));
 			}),
 		/** Decide email-login policy and issue its token in one transaction. */
-		beginEmailLogin: (userId: number) =>
+		beginEmailLogin: (userId: string) =>
 			database.transaction(async (tx) => {
 				await tx.delete(logins).where(lt(logins.expiresAt, now()));
 				const required = await tx

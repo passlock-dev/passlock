@@ -1,8 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import * as v from 'valibot';
 import type { MailboxChallengeDetails } from '@passlock/server';
-import { error as kitError } from '@sveltejs/kit';
 import { CHALLENGE_FLOW_TTL_MS } from '../cookies.js';
-import { createUser, getUserByEmail, getUserById, type DuplicateUser } from '../repository.js';
+import { createUser, getUserByEmail, type DuplicateUser } from '../repository.js';
 import {
 	type ChallengeAttemptsExceededError,
 	type ChallengeExpiredError,
@@ -27,6 +27,7 @@ type SignupMetadata = v.InferOutput<typeof SignupMetadataSchema>;
 export type SignupChallenge = {
 	_tag: 'SignupChallenge';
 	id: string;
+	userId: string;
 	email: string;
 	givenName: string;
 	familyName: string;
@@ -52,6 +53,7 @@ const toSignupChallenge = (
 	return {
 		_tag: 'SignupChallenge',
 		id: challenge.id,
+		userId: challenge.userId,
 		email: challenge.email,
 		givenName: challenge.metadata.givenName,
 		familyName: challenge.metadata.familyName,
@@ -69,7 +71,7 @@ export type CreatedChallengeInput = {
  * Create or refresh the signup one-time-code challenge for a new account.
  */
 export const createOrRefreshSignupChallenge = async (
-	input: CreatedChallengeInput
+	input: CreatedChallengeInput | SignupChallenge
 ): Promise<CreatedSignupChallenge | DuplicateUser | ChallengeRateLimitedError> => {
 	const { email, givenName, familyName } = input;
 	const existingAccount = await getUserByEmail(email);
@@ -77,9 +79,12 @@ export const createOrRefreshSignupChallenge = async (
 
 	const processExpiresAt = Date.now() + CHALLENGE_FLOW_TTL_MS;
 
+	// Allocate the Passlock ID before verification and recover it from the challenge on resend.
+	const userId = 'userId' in input ? input.userId : randomUUID();
 	const result = await createPasslockMailboxChallenge({
 		email,
 		purpose: 'signup',
+		userId,
 		metadata: { processExpiresAt, givenName, familyName },
 		invalidateOthers: true,
 		skipRateLimit: true
@@ -94,6 +99,7 @@ export const createOrRefreshSignupChallenge = async (
 		challenge: {
 			_tag: 'SignupChallenge',
 			id: challenge.challengeId,
+			userId,
 			email: challenge.email,
 			givenName,
 			familyName,
@@ -129,23 +135,12 @@ export const consumeSignupChallenge = async (input: {
 	const challenge = await verifyAndProjectMailboxChallenge(input, toSignupChallenge);
 	if (challenge._tag !== 'SignupChallenge') return challenge;
 
-	const existingAccount = await getUserByEmail(challenge.email);
-	if (existingAccount) {
-		return { _tag: '@error/DuplicateUser', email: challenge.email };
-	}
-
-	const createdUser = await createUser({
+	const user = await createUser({
+		userId: challenge.userId,
 		email: challenge.email,
 		givenName: challenge.givenName,
 		familyName: challenge.familyName
 	});
-	if (createdUser._tag === '@error/DuplicateUser') return createdUser;
-
-	const user = await getUserById(createdUser.userId);
-	if (!user) {
-		console.error('Unable to load newly created account', { email: challenge.email });
-		kitError(500, 'Unable to load newly created account');
-	}
-
+	if (user._tag === '@error/DuplicateUser') return user;
 	return { _tag: 'ChallengeConsumed', user };
 };

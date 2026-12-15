@@ -23,7 +23,7 @@ export const POST: RequestHandler = async (event) => {
 		{
 			rpId: config.rpId,
 			rpName: config.rpName,
-			userId: String(event.locals.user.userId),
+			userId: event.locals.user.userId,
 			username: event.locals.user.email,
 			displayName: displayName || undefined,
 			excludeCredentials: existingPasskeys.map(({ passkeyId }) => passkeyId),

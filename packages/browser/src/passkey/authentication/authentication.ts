@@ -377,10 +377,7 @@ export const verifyCredential = (
  * @category Passkeys (errors)
  */
 export type AuthenticationError =
-  | PasskeyUnsupportedError
-  | OtherPasskeyError
-  | OrphanedPasskeyError
-  | NetworkError
+  PasskeyUnsupportedError | OtherPasskeyError | OrphanedPasskeyError | NetworkError
 
 /**
  * Trigger local passkey authentication, then verify the passkey in your

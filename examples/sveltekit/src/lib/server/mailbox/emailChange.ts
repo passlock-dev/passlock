@@ -19,7 +19,6 @@ import {
 	createPasslockMailboxChallenge,
 	createInvalidChallengeError,
 	getProjectedMailboxChallenge,
-	parseChallengeUserId,
 	validateMailboxChallenge,
 	verifyAndProjectMailboxChallenge
 } from './mailboxChallenge.js';
@@ -30,7 +29,7 @@ export type EmailChangeChallenge = {
 	_tag: 'EmailChangeChallenge';
 	id: string;
 	email: string;
-	userId: number;
+	userId: string;
 	processExpiresAt: number;
 };
 
@@ -60,14 +59,11 @@ const toEmailChangeChallenge = (
 	});
 	if (challenge._tag === '@error/InvalidChallenge') return challenge;
 
-	const userId = parseChallengeUserId(challenge.userId);
-	if (typeof userId !== 'number') return userId;
-
 	return {
 		_tag: 'EmailChangeChallenge',
 		id: challenge.id,
 		email: challenge.email,
-		userId,
+		userId: challenge.userId,
 		processExpiresAt: challenge.metadata.processExpiresAt
 	};
 };
@@ -77,7 +73,7 @@ const toEmailChangeChallenge = (
  * email address for an existing account.
  */
 export const createOrRefreshEmailChallenge = async (input: {
-	userId: number;
+	userId: string;
 	email: string;
 }): Promise<
 	CreatedEmailChangeChallenge | AccountNotFound | DuplicateUser | ChallengeRateLimitedError
@@ -95,7 +91,7 @@ export const createOrRefreshEmailChallenge = async (input: {
 	const result = await createPasslockMailboxChallenge({
 		email: input.email,
 		purpose: 'email-change',
-		userId: String(account.userId),
+		userId: account.userId,
 		metadata: { processExpiresAt },
 		invalidateOthers: true,
 		skipRateLimit: true
@@ -134,7 +130,7 @@ export const consumeEmailChallenge = async (input: {
 	challengeId: string;
 	secret: string;
 	code: string;
-	userId: number;
+	userId: string;
 }): Promise<
 	| EmailChangeSuccess
 	| DuplicateUser

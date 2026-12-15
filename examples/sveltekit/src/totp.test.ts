@@ -3,7 +3,7 @@ import { deleteAccount } from './lib/server/deleteAccount';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { drizzle } from 'drizzle-orm/libsql';
-import { Passlock } from '@passlock/server';
+import { Passlock, type MailboxChallengeDetails } from '@passlock/server';
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
 import { DB_FILE_NAME } from '$app/env/private';
 import { dev } from '$app/env';
@@ -26,6 +26,11 @@ import { SESSION_PASSKEY_REAUTH_WINDOW_MS } from './lib/server/session';
 import { readTotpJson, requireTotpActor, totpEndpoint, totpJson } from './lib/server/totpHttp';
 import { TotpSubmission } from './lib/shared/totp';
 import { handle } from './hooks.server';
+import { POST as signupResend } from './routes/signup/verify-code/resend/+server';
+import {
+	consumeSignupChallenge,
+	createOrRefreshSignupChallenge
+} from './lib/server/mailbox/signupChallenge';
 import { POST as recover } from './routes/login/passkey/+server';
 import { POST as enrollRoute } from './routes/account/totp/enroll/+server';
 import { POST as confirmRoute } from './routes/account/totp/confirm/+server';
@@ -36,6 +41,8 @@ import { GET as reauthenticationStatus } from './routes/account/re-authenticate/
 import {
 	SESSION_COOKIE_NAME,
 	TOTP_LOGIN_COOKIE_NAME,
+	getSignupLoginCookie,
+	setSignupLoginCookie,
 	setTotpLoginCookie
 } from './lib/server/cookies';
 
@@ -46,7 +53,9 @@ const deletedCredentials = {
 	_tag: 'UserCredentialsDeleted' as const,
 	passkeyDeletionSignals: [{ rpId: 'example.test', credentialId: 'Y3JlZGVudGlhbA' }]
 };
-const actor = { userId: 1, sessionId: 'enrollment-session', email: 'one@example.test' };
+const userId = '73523410-d776-413e-b9c4-d78c501ec2ed';
+const otherUserId = '8950ceb0-536d-42f0-9916-eb54057e43f0';
+const actor = { userId, sessionId: 'enrollment-session', email: 'one@example.test' };
 const setup = {
 	secret: 'TEST-SETUP-SECRET',
 	uri: 'otpauth://test',
@@ -71,16 +80,16 @@ async function fixture(db = drizzle('file::memory:')) {
     PRAGMA foreign_keys = ON;
     DROP TABLE IF EXISTS pending_totp_logins; DROP TABLE IF EXISTS totp_authenticators;
     DROP TABLE IF EXISTS sessions; DROP TABLE IF EXISTS passkeys; DROP TABLE IF EXISTS users;
-    CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, givenName TEXT NOT NULL, familyName TEXT NOT NULL, createdAt INTEGER NOT NULL);
-    CREATE TABLE sessions (id TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id), secretHash TEXT NOT NULL, lastVerifiedAt INTEGER NOT NULL, passkeyAuthenticatedAt INTEGER, totpAuthenticatedAt INTEGER, accountDeletionAuthorizedAt INTEGER, createdAt INTEGER NOT NULL);
-    CREATE TABLE passkeys (passkeyId TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id), username TEXT, platformName TEXT, platformIcon TEXT, createdAt INTEGER NOT NULL);
-    CREATE TABLE totp_authenticators (authenticatorId TEXT PRIMARY KEY, userId INTEGER NOT NULL REFERENCES users(id), enrollmentSessionId TEXT NOT NULL, status TEXT NOT NULL, displayName TEXT NOT NULL, digits INTEGER NOT NULL, expiresAt INTEGER NOT NULL, createdAt INTEGER NOT NULL);
-    CREATE TABLE pending_totp_logins (tokenHash TEXT PRIMARY KEY, userId INTEGER NOT NULL UNIQUE REFERENCES users(id), authenticatorIds TEXT NOT NULL, expiresAt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'ready');
+    CREATE TABLE users (id TEXT PRIMARY KEY NOT NULL, email TEXT NOT NULL UNIQUE, givenName TEXT NOT NULL, familyName TEXT NOT NULL, createdAt INTEGER NOT NULL);
+    CREATE TABLE sessions (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id), secretHash TEXT NOT NULL, lastVerifiedAt INTEGER NOT NULL, passkeyAuthenticatedAt INTEGER, totpAuthenticatedAt INTEGER, accountDeletionAuthorizedAt INTEGER, createdAt INTEGER NOT NULL);
+    CREATE TABLE passkeys (passkeyId TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id), username TEXT, platformName TEXT, platformIcon TEXT, createdAt INTEGER NOT NULL);
+    CREATE TABLE totp_authenticators (authenticatorId TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users(id), enrollmentSessionId TEXT NOT NULL, status TEXT NOT NULL, displayName TEXT NOT NULL, digits INTEGER NOT NULL, expiresAt INTEGER NOT NULL, createdAt INTEGER NOT NULL);
+    CREATE TABLE pending_totp_logins (tokenHash TEXT PRIMARY KEY, userId TEXT NOT NULL UNIQUE REFERENCES users(id), authenticatorIds TEXT NOT NULL, expiresAt INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'ready');
   `);
 	await db.insert(usersTable).values(
-		[1, 2].map((n) => ({
-			id: n,
-			email: `${n}@example.test`,
+		[userId, otherUserId].map((id, index) => ({
+			id,
+			email: `${index + 1}@example.test`,
 			givenName: 'Example',
 			familyName: 'User',
 			createdAt: Date.now()
@@ -90,7 +99,7 @@ async function fixture(db = drizzle('file::memory:')) {
 	const store = createTotpStore(db, () => now);
 	const authenticator = {
 		id,
-		userId: '1',
+		userId,
 		displayName: 'Phone',
 		status: 'pending',
 		totp: { digits: 6 },
@@ -111,7 +120,7 @@ async function fixture(db = drizzle('file::memory:')) {
 			return ok({
 				_tag: 'TotpVerified' as const,
 				verifiedAt: Date.now(),
-				userId: '1',
+				userId,
 				authenticatorId: id
 			});
 		},
@@ -123,7 +132,7 @@ async function fixture(db = drizzle('file::memory:')) {
 		await flows.confirm(actor, id, '012345');
 	};
 	const pending = async () => {
-		const login = await store.beginEmailLogin(1);
+		const login = await store.beginEmailLogin(userId);
 		assert.equal(login.kind, 'pending');
 		return login;
 	};
@@ -147,19 +156,22 @@ await test('enrollment stores metadata only and confirmation binds the initiatin
 	const f = await fixture();
 	const enrollment = await f.flows.enroll(actor, 'Phone');
 	assert.deepEqual(enrollment.setup, setup);
-	assert.equal((await f.store.get(1, id))?.status, 'pending');
+	assert.equal((await f.store.get(userId, id))?.status, 'pending');
 	assert.doesNotMatch(
-		JSON.stringify(await f.store.list(1)),
+		JSON.stringify(await f.store.list(userId)),
 		/TEST-SETUP-SECRET|otpauth|data:image/
 	);
-	assert.equal((await f.store.beginEmailLogin(1)).kind, 'session');
-	await assert.rejects(f.flows.confirm({ ...actor, userId: 2 }, id, '012345'), status(404));
+	assert.equal((await f.store.beginEmailLogin(userId)).kind, 'session');
+	await assert.rejects(
+		f.flows.confirm({ ...actor, userId: otherUserId }, id, '012345'),
+		status(404)
+	);
 	await assert.rejects(
 		f.flows.confirm({ ...actor, sessionId: 'other' }, id, '012345'),
 		status(403)
 	);
 	await f.flows.confirm(actor, id, '012345');
-	assert.equal((await f.store.get(1, id))?.status, 'active');
+	assert.equal((await f.store.get(userId, id))?.status, 'active');
 	assert.equal((await f.pending()).kind, 'pending');
 });
 
@@ -173,9 +185,9 @@ await test('email + TOTP creates no session until verification, then consumes th
 		new RegExp(login.token)
 	);
 	const session = await f.flows.verify(login.token, id, '012345');
-	assert.equal(session.session.userId, 1);
+	assert.equal(session.session.userId, userId);
 	assert.equal(session.session.passkeyAuthenticatedAt, null);
-	assert.deepEqual(f.calls.at(-1), { userId: '1', authenticatorId: id, code: '012345' });
+	assert.deepEqual(f.calls.at(-1), { userId, authenticatorId: id, code: '012345' });
 	assert.equal(await f.store.pending(login.token), undefined);
 	await assert.rejects(f.flows.verify(login.token, id, '012345'), status(401));
 	assert.equal((await f.db.select().from(sessionsTable)).length, 1);
@@ -230,7 +242,7 @@ await test('cross-account credentials and mismatched SDK identities never create
 		ok({
 			_tag: 'TotpVerified' as const,
 			verifiedAt: Date.now(),
-			userId: '2',
+			userId: otherUserId,
 			authenticatorId: id
 		})) as TotpSdk['verifyTotp'];
 	await assert.rejects(f.flows.verify(login.token, id, '012345'), status(503));
@@ -246,7 +258,7 @@ await test('expiry or deletion during remote verification cannot complete a logi
 		return ok({
 			_tag: 'TotpVerified' as const,
 			verifiedAt: Date.now(),
-			userId: '1',
+			userId,
 			authenticatorId: id
 		});
 	}) as TotpSdk['verifyTotp'];
@@ -257,7 +269,7 @@ await test('expiry or deletion during remote verification cannot complete a logi
 		return ok({
 			_tag: 'TotpVerified' as const,
 			verifiedAt: Date.now(),
-			userId: '1',
+			userId,
 			authenticatorId: id
 		});
 	}) as TotpSdk['verifyTotp'];
@@ -272,11 +284,11 @@ await test('uncertain confirmation fails closed and reconciles without submittin
 		throw new Error('lost response');
 	};
 	await assert.rejects(f.flows.confirm(actor, id, '012345'));
-	assert.equal((await f.store.get(1, id))?.status, 'confirming');
+	assert.equal((await f.store.get(userId, id))?.status, 'confirming');
 	const login = await f.pending();
 	assert.deepEqual((await f.store.pending(login.token))?.authenticatorIds, []);
 	await f.flows.reconcile({ ...actor, sessionId: 'fresh-recovery-session' }, id);
-	assert.equal((await f.store.get(1, id))?.status, 'active');
+	assert.equal((await f.store.get(userId, id))?.status, 'active');
 	assert.equal(await f.store.pending(login.token), undefined);
 });
 
@@ -286,10 +298,10 @@ await test('confirmation errors with uncertain outcomes never restore email-only
 	f.sdk.confirmTotpAuthenticator = (async () =>
 		fail('@error/TotpAuthenticatorAlreadyActive')) as TotpSdk['confirmTotpAuthenticator'];
 	await assert.rejects(f.flows.confirm(actor, id, '012345'), status(409));
-	assert.equal((await f.store.get(1, id))?.status, 'confirming');
+	assert.equal((await f.store.get(userId, id))?.status, 'confirming');
 	assert.equal((await f.pending()).kind, 'pending');
 	await f.flows.reconcile({ ...actor, sessionId: 'fresh-recovery-session' }, id);
-	assert.equal((await f.store.get(1, id))?.status, 'active');
+	assert.equal((await f.store.get(userId, id))?.status, 'active');
 });
 
 await test('JSON contracts preserve leading zeros, reject coercion and bound bodies; failures never echo secrets', async () => {
@@ -309,7 +321,10 @@ await test('JSON contracts preserve leading zeros, reject coercion and bound bod
 			status(400)
 		);
 	await assert.rejects(
-		readTotpJson(request({ authenticatorId: id, code: '012345', userId: '2' }), TotpSubmission),
+		readTotpJson(
+			request({ authenticatorId: id, code: '012345', userId: otherUserId }),
+			TotpSubmission
+		),
 		status(400)
 	);
 	await assert.rejects(readTotpJson(request('x'.repeat(5000)), TotpSubmission), status(413));
@@ -352,6 +367,79 @@ function eventFor(
 		depends: () => {}
 	} as unknown as { -readonly [K in keyof RequestEvent]: RequestEvent[K] };
 }
+
+await test('signup uses one Passlock user ID across resend, verification and deletion', async ({
+	mock
+}) => {
+	await fixture(database);
+	const challenges: MailboxChallengeDetails[] = [];
+	mock.method(
+		Passlock.prototype,
+		'createMailboxChallenge',
+		async (input: Parameters<Passlock['createMailboxChallenge']>[0]) => {
+			const challenge: MailboxChallengeDetails = {
+				_tag: 'Challenge',
+				challengeId: 'signup-' + (challenges.length + 1),
+				email: input.email,
+				purpose: input.purpose,
+				userId: input.userId,
+				metadata: input.metadata ?? null,
+				createdAt: Date.now(),
+				expiresAt: Date.now() + 600_000
+			};
+			challenges.push(challenge);
+			return ok({
+				_tag: 'ChallengeCreated' as const,
+				challenge: {
+					...challenge,
+					secret: 'test-secret',
+					code: '012345',
+					message: { html: '', text: '' }
+				}
+			});
+		}
+	);
+	mock.method(Passlock.prototype, 'getMailboxChallenge', async () => ok(challenges[0]));
+	mock.method(
+		Passlock.prototype,
+		'verifyMailboxChallenge',
+		async (input: Parameters<Passlock['verifyMailboxChallenge']>[0]) => {
+			assert.equal(input.challengeId, challenges[1].challengeId);
+			return ok({ _tag: 'ChallengeVerified' as const, challenge: challenges[1] });
+		}
+	);
+	const remoteDelete = mock.method(Passlock.prototype, 'deleteUser', async () =>
+		ok(deletedCredentials)
+	);
+
+	const signup = await createOrRefreshSignupChallenge({
+		email: 'signup@example.test',
+		givenName: 'Example',
+		familyName: 'Signup'
+	});
+	assert.equal(signup._tag, 'CreatedChallenge');
+	const passlockUserId = signup.challenge.userId;
+	assert.match(passlockUserId, /^[a-f0-9-]{36}$/);
+	assert.equal((await database.select().from(usersTable)).length, 2);
+
+	const jar = cookieJar();
+	setSignupLoginCookie(jar.cookies, { challengeId: signup.challenge.id, secret: signup.secret });
+	const event = eventFor('/signup/verify-code/resend', jar);
+	assert.equal((await signupResend(event as Parameters<typeof signupResend>[0])).status, 200);
+	assert.deepEqual(
+		challenges.map(({ userId }) => userId),
+		[passlockUserId, passlockUserId]
+	);
+	const cookie = getSignupLoginCookie(jar.cookies);
+	assert.ok(cookie);
+
+	const result = await consumeSignupChallenge({ ...cookie, code: '012345' });
+	assert.equal(result._tag, 'ChallengeConsumed');
+	assert.equal(result.user.userId, passlockUserId);
+	assert.ok((await database.select().from(usersTable)).some(({ id }) => id === passlockUserId));
+	assert.deepEqual(await deleteAccount(result.user.userId), ok(deletedCredentials));
+	assert.deepEqual(remoteDelete.mock.calls[0].arguments, [{ userId: passlockUserId }]);
+});
 
 await test('hooks reject cross-origin/missing Origin mutations and keep setup responses private', async () => {
 	for (const origin of [undefined, 'https://attacker.test', 'null']) {
@@ -396,7 +484,7 @@ await test('pending cookies cannot hydrate a session; management requires fresh 
 	event.locals = {
 		user: {
 			_tag: 'SessionUser',
-			userId: 1,
+			userId,
 			email: actor.email,
 			givenName: 'One',
 			familyName: 'User',
@@ -405,7 +493,7 @@ await test('pending cookies cannot hydrate a session; management requires fresh 
 		session: {
 			_tag: 'Session',
 			id: actor.sessionId,
-			userId: 1,
+			userId,
 			createdAt: Date.now(),
 			lastVerifiedAt: Date.now(),
 			passkeyAuthenticatedAt: null,
@@ -413,13 +501,13 @@ await test('pending cookies cannot hydrate a session; management requires fresh 
 			accountDeletionRetryAt: null
 		}
 	} as App.Locals;
-	assert.equal((await requireTotpActor(event)).userId, 1);
+	assert.equal((await requireTotpActor(event)).userId, userId);
 	await database
 		.insert(passkeysTable)
-		.values({ userId: 1, passkeyId: 'recovery-passkey', createdAt: Date.now() });
+		.values({ userId, passkeyId: 'recovery-passkey', createdAt: Date.now() });
 	await assert.rejects(requireTotpActor(event), status(403));
 	event.locals.session!.passkeyAuthenticatedAt = Date.now();
-	assert.equal((await requireTotpActor(event)).userId, 1);
+	assert.equal((await requireTotpActor(event)).userId, userId);
 	const loaded = await accountLoad(event as Parameters<typeof accountLoad>[0]);
 	assert.doesNotMatch(
 		JSON.stringify(loaded),
@@ -448,7 +536,7 @@ await test('TOTP routes support enrollment, verification, and removal for a user
 	};
 
 	assert.equal((await database.select().from(passkeysTable)).length, 0);
-	const emailLogin = await f.store.beginEmailLogin(1);
+	const emailLogin = await f.store.beginEmailLogin(userId);
 	assert.equal(emailLogin.kind, 'session');
 	const initialSession = await validateSessionToken(emailLogin.token);
 	assert.ok(initialSession);
@@ -476,8 +564,8 @@ await test('TOTP routes support enrollment, verification, and removal for a user
 		(await removeRoute(post('/account/totp/remove', { authenticatorId: id }, totpSession))).status,
 		200
 	);
-	assert.deepEqual(await f.store.list(1), []);
-	assert.equal((await f.store.beginEmailLogin(1)).kind, 'session');
+	assert.deepEqual(await f.store.list(userId), []);
+	assert.equal((await f.store.beginEmailLogin(userId)).kind, 'session');
 });
 
 await test('the actual passkey recovery route consumes pending state and creates a fresh verified session', async () => {
@@ -488,7 +576,7 @@ await test('the actual passkey recovery route consumes pending state and creates
 	setTotpLoginCookie(jar.cookies, login.token, login.expiresAt);
 	await database
 		.insert(passkeysTable)
-		.values({ userId: 1, passkeyId: 'recovery-passkey', createdAt: Date.now() });
+		.values({ userId, passkeyId: 'recovery-passkey', createdAt: Date.now() });
 	const original = Passlock.prototype.exchangeCode;
 	let verified = false;
 	Passlock.prototype.exchangeCode = (async () =>
@@ -499,7 +587,7 @@ await test('the actual passkey recovery route consumes pending state and creates
 			createdAt: Date.now(),
 			expiresAt: Date.now() + 60_000,
 			metadata: {},
-			userId: '1',
+			userId,
 			authenticatorId: 'recovery-passkey',
 			passkey: { verified, userVerified: verified }
 		})) as Passlock['exchangeCode'];
@@ -518,7 +606,7 @@ await test('the actual passkey recovery route consumes pending state and creates
 		assert.equal((await recover(requestEvent())).status, 200);
 		assert.equal(await f.store.pending(login.token), undefined);
 		const session = await validateSessionToken(jar.values.get(SESSION_COOKIE_NAME)!);
-		assert.equal(session?.user.userId, 1);
+		assert.equal(session?.user.userId, userId);
 		assert.ok(session?.session.passkeyAuthenticatedAt);
 		assert.equal(jar.options.get(TOTP_LOGIN_COOKIE_NAME)?.maxAge, 0);
 	} finally {
@@ -530,17 +618,17 @@ await test('account deletion removes all local children atomically and preserves
 	mock
 }) => {
 	const f = await fixture(database);
-	const session = await f.store.beginEmailLogin(1);
+	const session = await f.store.beginEmailLogin(userId);
 	assert.equal(session.kind, 'session');
 	await f.activate();
 	await f.pending();
-	const active = (await f.store.list(1))[0];
+	const active = (await f.store.list(userId))[0];
 	await database
 		.insert(totpAuthenticatorsTable)
 		.values({ ...active, authenticatorId: 'pending-phone', status: 'pending' });
 	await database.insert(passkeysTable).values([
-		{ userId: 1, passkeyId: 'deleted-passkey', createdAt: Date.now() },
-		{ userId: 2, passkeyId: 'retained-passkey', createdAt: Date.now() }
+		{ userId, passkeyId: 'deleted-passkey', createdAt: Date.now() },
+		{ userId: otherUserId, passkeyId: 'retained-passkey', createdAt: Date.now() }
 	]);
 	const before = async () =>
 		Promise.all([
@@ -556,35 +644,35 @@ await test('account deletion removes all local children atomically and preserves
 	await database.$client.execute(
 		`CREATE TRIGGER reject_user_deletion BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT, 'test rollback'); END`
 	);
-	await assert.rejects(deleteAccount(1));
+	await assert.rejects(deleteAccount(userId));
 	assert.deepEqual(await before(), snapshot);
 	await database.$client.execute('DROP TRIGGER reject_user_deletion');
-	assert.deepEqual(await deleteAccount(1), ok(deletedCredentials));
+	assert.deepEqual(await deleteAccount(userId), ok(deletedCredentials));
 	assert.equal(remote.mock.callCount(), 2);
-	assert.deepEqual(remote.mock.calls[0].arguments, [{ userId: '1' }]);
+	assert.deepEqual(remote.mock.calls[0].arguments, [{ userId }]);
 	const [users, sessions, passkeys, authenticators, logins] = await before();
 	assert.deepEqual(
 		users.map((row) => row.id),
-		[2]
+		[otherUserId]
 	);
 	assert.deepEqual(
 		passkeys.map((row) => row.passkeyId),
 		['retained-passkey']
 	);
 	assert.deepEqual([sessions, authenticators, logins], [[], [], []]);
-	assert.equal(await deleteUser(1), false);
+	assert.equal(await deleteUser(userId), false);
 });
 
 await test('remote account cleanup failure leaves every local record intact', async ({ mock }) => {
 	const f = await fixture(database);
 	await f.activate();
 	await f.pending();
-	await database.insert(passkeysTable).values({ userId: 1, passkeyId: 'keep', createdAt: 1 });
+	await database.insert(passkeysTable).values({ userId, passkeyId: 'keep', createdAt: 1 });
 	mock.method(Passlock.prototype, 'deleteUser', async () => fail('@error/UserCredentialsDeletion'));
-	assert.deepEqual(await deleteAccount(1), fail('@error/UserCredentialsDeletion'));
+	assert.deepEqual(await deleteAccount(userId), fail('@error/UserCredentialsDeletion'));
 	assert.equal((await database.select().from(usersTable)).length, 2);
 	assert.equal((await database.select().from(passkeysTable)).length, 1);
-	assert.equal((await f.store.list(1)).length, 1);
+	assert.equal((await f.store.list(userId)).length, 1);
 	assert.equal((await database.select().from(pendingTotpLoginsTable)).length, 1);
 });
 
@@ -592,13 +680,13 @@ await test('account deletion action validates and re-authenticates before touchi
 	mock
 }) => {
 	const f = await fixture(database);
-	const login = await f.store.beginEmailLogin(1);
+	const login = await f.store.beginEmailLogin(userId);
 	assert.equal(login.kind, 'session');
 	const locals = await validateSessionToken(login.token);
 	assert.ok(locals);
 	await f.activate();
 	await f.pending();
-	await database.insert(passkeysTable).values({ userId: 1, passkeyId: 'passkey', createdAt: 1 });
+	await database.insert(passkeysTable).values({ userId, passkeyId: 'passkey', createdAt: 1 });
 	const jar = cookieJar();
 	const remote = mock.method(Passlock.prototype, 'deleteUser', async () => ok(deletedCredentials));
 	const responseHeaders = new Headers();
@@ -631,7 +719,7 @@ await test('account deletion action validates and re-authenticates before touchi
 	assert.equal(responseHeaders.get('Cache-Control'), 'no-store');
 	assert.equal(remote.mock.callCount(), 1);
 	assert.equal(jar.values.get(SESSION_COOKIE_NAME), '');
-	assert.deepEqual(await f.store.list(1), []);
+	assert.deepEqual(await f.store.list(userId), []);
 	assert.equal((await database.select().from(pendingTotpLoginsTable)).length, 0);
 	assert.equal((await database.select().from(passkeysTable)).length, 0);
 });
@@ -640,7 +728,7 @@ await test('native account deletion signs out and redirects home without device 
 	mock
 }) => {
 	const f = await fixture(database);
-	const login = await f.store.beginEmailLogin(1);
+	const login = await f.store.beginEmailLogin(userId);
 	assert.equal(login.kind, 'session');
 	const locals = await validateSessionToken(login.token);
 	assert.ok(locals);
@@ -664,9 +752,9 @@ await test('account deletion requires fresh re-authentication after a Passlock 4
 	let now = Date.now();
 	mock.method(Date, 'now', () => now);
 	const f = await fixture(database);
-	const login = await f.store.beginEmailLogin(1);
+	const login = await f.store.beginEmailLogin(userId);
 	assert.equal(login.kind, 'session');
-	await database.insert(passkeysTable).values({ userId: 1, passkeyId: 'passkey', createdAt: now });
+	await database.insert(passkeysTable).values({ userId, passkeyId: 'passkey', createdAt: now });
 	await refreshPasskeyAuthenticatedAt(login.session.id);
 
 	const remote = mock.method(Passlock.prototype, 'deleteUser', async () => ok(deletedCredentials));
@@ -723,13 +811,13 @@ await test('account deletion action retries a rolled-back cleanup after re-authe
 	let now = Date.now();
 	mock.method(Date, 'now', () => now);
 	const f = await fixture(database);
-	const login = await f.store.beginEmailLogin(1);
-	const otherLogin = await f.store.beginEmailLogin(1);
+	const login = await f.store.beginEmailLogin(userId);
+	const otherLogin = await f.store.beginEmailLogin(userId);
 	assert.equal(login.kind, 'session');
 	assert.equal(otherLogin.kind, 'session');
 	await f.activate();
 	await f.pending();
-	await database.insert(passkeysTable).values({ userId: 1, passkeyId: 'passkey', createdAt: now });
+	await database.insert(passkeysTable).values({ userId, passkeyId: 'passkey', createdAt: now });
 	await refreshPasskeyAuthenticatedAt(login.session.id);
 
 	const jar = cookieJar();
@@ -765,7 +853,7 @@ await test('account deletion action retries a rolled-back cleanup after re-authe
 	]);
 	assert.equal(remote.mock.callCount(), 1);
 	assert.equal((await database.select().from(passkeysTable)).length, 1);
-	assert.equal((await f.store.list(1)).length, 1);
+	assert.equal((await f.store.list(userId)).length, 1);
 	assert.equal((await database.select().from(pendingTotpLoginsTable)).length, 1);
 	assert.equal(jar.values.get(SESSION_COOKIE_NAME), login.token);
 
@@ -793,24 +881,24 @@ await test('account deletion action retries a rolled-back cleanup after re-authe
 	assert.deepEqual(retried.form.message, alreadyDeleted);
 	assert.deepEqual(
 		remote.mock.calls.map(({ arguments: args }) => args),
-		[[{ userId: '1' }], [{ userId: '1' }]]
+		[[{ userId }], [{ userId }]]
 	);
 	assert.equal(jar.values.get(SESSION_COOKIE_NAME), '');
 	assert.equal(await validateSessionToken(login.token), null);
 	assert.equal(await validateSessionToken(otherLogin.token), null);
 	assert.deepEqual(
 		(await database.select().from(usersTable)).map(({ id }) => id),
-		[2]
+		[otherUserId]
 	);
 	assert.deepEqual(await database.select().from(passkeysTable), []);
-	assert.deepEqual(await f.store.list(1), []);
+	assert.deepEqual(await f.store.list(userId), []);
 	assert.deepEqual(await database.select().from(pendingTotpLoginsTable), []);
 });
 
 await test('account re-authentication skips absent factors, uses TOTP freshness, and prioritizes passkeys', async () => {
 	const { getAccountContext } = await import('./lib/server/account');
 	const f = await fixture(database);
-	const login = await f.store.beginEmailLogin(1);
+	const login = await f.store.beginEmailLogin(userId);
 	assert.equal(login.kind, 'session');
 	const locals = await validateSessionToken(login.token);
 	assert.ok(locals);
@@ -830,7 +918,7 @@ await test('account re-authentication skips absent factors, uses TOTP freshness,
 	locals.session.totpAuthenticatedAt = Date.now() - 600_001;
 	assert.equal((await context())?.accountReauthenticationRequired, true);
 	locals.session.totpAuthenticatedAt = Date.now();
-	await database.insert(passkeysTable).values({ userId: 1, passkeyId: 'preferred', createdAt: 1 });
+	await database.insert(passkeysTable).values({ userId, passkeyId: 'preferred', createdAt: 1 });
 	assert.equal((await context())?.reauthenticationMethod, 'passkey');
 	assert.equal(
 		(await context())?.accountReauthenticationRequired,
@@ -848,7 +936,7 @@ await test('TOTP account confirmation verifies ownership and updates only the ex
 }) => {
 	const { POST } = await import('./routes/account/totp/re-authenticate/+server');
 	const f = await fixture(database);
-	const login = await f.store.beginEmailLogin(1);
+	const login = await f.store.beginEmailLogin(userId);
 	assert.equal(login.kind, 'session');
 	const locals = await validateSessionToken(login.token);
 	assert.ok(locals);
@@ -870,12 +958,12 @@ await test('TOTP account confirmation verifies ownership and updates only the ex
 	assert.ok(refreshed?.session.totpAuthenticatedAt);
 	assert.equal(refreshed.session.passkeyAuthenticatedAt, null);
 	assert.equal((await database.select().from(sessionsTable)).length, 1);
-	const other = await f.store.beginEmailLogin(2);
+	const other = await f.store.beginEmailLogin(otherUserId);
 	assert.equal(other.kind, 'session');
 	const otherLocals = await validateSessionToken(other.token);
 	assert.ok(otherLocals);
 	assert.equal((await submit(id, otherLocals)).status, 403);
-	await database.insert(passkeysTable).values({ userId: 1, passkeyId: 'preferred', createdAt: 1 });
+	await database.insert(passkeysTable).values({ userId, passkeyId: 'preferred', createdAt: 1 });
 	assert.equal((await submit()).status, 403);
 	assert.equal(remote.mock.callCount(), 1);
 });
@@ -896,7 +984,7 @@ await test('rejected, replayed, throttled and mismatched TOTP verification never
 	}
 	const sdk = {
 		...f.sdk,
-		verifyTotp: async () => ok({ userId: '2', authenticatorId: id, verifiedAt: Date.now() })
+		verifyTotp: async () => ok({ userId: otherUserId, authenticatorId: id, verifiedAt: Date.now() })
 	} as unknown as TotpSdk;
 	await assert.rejects(
 		createTotpFlows({ store: f.store, sdk }).reauthenticate(actor, id, '012345'),
@@ -909,7 +997,7 @@ await test('stale TOTP blocks account updates and deletion before any account mu
 }) => {
 	const { actions } = await import('./routes/account/+page.server');
 	const f = await fixture(database);
-	const login = await f.store.beginEmailLogin(1);
+	const login = await f.store.beginEmailLogin(userId);
 	assert.equal(login.kind, 'session');
 	const locals = await validateSessionToken(login.token);
 	assert.ok(locals);

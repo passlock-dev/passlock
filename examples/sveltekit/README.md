@@ -81,7 +81,9 @@ a submitted user ID. The server repeats all authorization checks.
 Authenticator enrollment is available to every account. Email sign-in requires
 an authenticator code once an enrollment is confirmed.
 
-Run `pnpm run db:push` after updating the schema. Use a server SDK build containing
+The demo uses the same UUID in SQLite and Passlock. If your local database uses
+numeric user IDs, start with a fresh SQLite file and run `pnpm run db:push`.
+Use a server SDK build containing
 the TOTP methods; in the monorepo, build `packages/server` before building this app.
 `pnpm run test:totp` uses an in-memory database and mocked SDK responses. It
 exercises pending-login isolation, failure cases, request security, TOTP enrollment

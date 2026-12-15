@@ -45,7 +45,7 @@ const deleteTotpAuthenticators = async () => {
 
 	for (const { authenticatorId, userId } of authenticators) {
 		const result = await PasslockServer.deleteTotpAuthenticator(
-			{ authenticatorId, userId: String(userId) },
+			{ authenticatorId, userId },
 			getPasslockConfig()
 		);
 		if (result.failure && result._tag !== '@error/NotFound') {

@@ -9,7 +9,7 @@
 import { index, int, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 export const usersTable = sqliteTable('users', {
-	id: int().primaryKey({ autoIncrement: true }),
+	id: text().primaryKey(),
 	email: text().notNull().unique(),
 	givenName: text().notNull(),
 	familyName: text().notNull(),
@@ -19,7 +19,7 @@ export const usersTable = sqliteTable('users', {
 export const passkeysTable = sqliteTable(
 	'passkeys',
 	{
-		userId: int()
+		userId: text()
 			.notNull()
 			.references(() => usersTable.id, { onDelete: 'cascade' }),
 		passkeyId: text({ length: 100 }).primaryKey(),
@@ -38,7 +38,7 @@ export const sessionsTable = sqliteTable(
 	'sessions',
 	{
 		id: text().primaryKey(),
-		userId: int()
+		userId: text()
 			.notNull()
 			.references(() => usersTable.id, { onDelete: 'cascade' }),
 		// we dont want to store plaintext session secrets
@@ -61,7 +61,7 @@ export const totpAuthenticatorsTable = sqliteTable(
 	'totp_authenticators',
 	{
 		authenticatorId: text().primaryKey(),
-		userId: int()
+		userId: text()
 			.notNull()
 			.references(() => usersTable.id, { onDelete: 'cascade' }),
 		enrollmentSessionId: text().notNull(),
@@ -77,7 +77,7 @@ export const totpAuthenticatorsTable = sqliteTable(
 // A pending login is not a session. Only its random token hash is stored.
 export const pendingTotpLoginsTable = sqliteTable('pending_totp_logins', {
 	tokenHash: text().primaryKey(),
-	userId: int()
+	userId: text()
 		.notNull()
 		.unique()
 		.references(() => usersTable.id, { onDelete: 'cascade' }),

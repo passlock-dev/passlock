@@ -62,7 +62,7 @@ export const POST: RequestHandler = async (event) => {
 		return errorResponse('Unable to verify passkey', 500);
 	}
 
-	if (principal.userId !== String(event.locals.user.userId)) {
+	if (principal.userId !== event.locals.user.userId) {
 		return errorResponse('Passkey registration was authorized for a different account.', 403);
 	}
 
@@ -173,7 +173,7 @@ export const DELETE: RequestHandler = async (event) => {
 	// combined credential deletion API so TOTP cleanup commits with passkeys.
 	const vaultResult = await PasslockServer.deletePasskeys(
 		{
-			userId: String(context.user.userId)
+			userId: context.user.userId
 		},
 		getPasslockConfig()
 	);

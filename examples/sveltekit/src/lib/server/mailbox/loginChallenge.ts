@@ -9,6 +9,7 @@ import {
 	type InvalidChallengeCodeError,
 	type InvalidChallengeError,
 	BaseMetadataSchema,
+	createInvalidChallengeError,
 	createPasslockMailboxChallenge,
 	getProjectedMailboxChallenge,
 	validateMailboxChallenge,
@@ -20,6 +21,7 @@ import type * as v from 'valibot';
 export type LoginChallenge = {
 	_tag: 'LoginChallenge';
 	id: string;
+	userId: string;
 	email: string;
 	processExpiresAt: number;
 };
@@ -45,6 +47,7 @@ const toLoginChallenge = (
 	return {
 		_tag: 'LoginChallenge',
 		id: challenge.id,
+		userId: challenge.userId,
 		email: challenge.email,
 		processExpiresAt: challenge.metadata.processExpiresAt
 	};
@@ -64,7 +67,7 @@ export const createOrRefreshLoginChallenge = async (
 	const result = await createPasslockMailboxChallenge({
 		email: account.email,
 		purpose: 'login',
-		userId: String(account.userId),
+		userId: account.userId,
 		metadata: { processExpiresAt },
 		invalidateOthers: true,
 		skipRateLimit: true
@@ -78,6 +81,7 @@ export const createOrRefreshLoginChallenge = async (
 		challenge: {
 			_tag: 'LoginChallenge',
 			id: challenge.challengeId,
+			userId: account.userId,
 			email: challenge.email,
 			processExpiresAt
 		},
@@ -113,6 +117,10 @@ export const consumeLoginChallenge = async (input: {
 	const user = await getUserByEmail(challenge.email);
 	if (!user) {
 		return { _tag: '@error/AccountNotFound', email: challenge.email };
+	}
+
+	if (challenge.userId !== user.userId) {
+		return createInvalidChallengeError('Challenge does not belong to this account');
 	}
 
 	return { _tag: 'ChallengeConsumed', user };

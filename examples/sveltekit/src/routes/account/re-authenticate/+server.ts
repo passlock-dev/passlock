@@ -50,7 +50,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	}
 
 	if (
-		principal.userId !== String(locals.user.userId) ||
+		principal.userId !== locals.user.userId ||
 		!principal.passkey?.verified ||
 		!principal.passkey.userVerified
 	) {

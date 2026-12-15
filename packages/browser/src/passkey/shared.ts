@@ -22,13 +22,7 @@ export type PublicKeyCredentialHint = "hybrid" | "security-key" | "client-device
  * @see {@link https://www.iana.org/assignments/webauthn/webauthn.xhtml#webauthn-attestation-statement-format-ids IANA registry}
  */
 export type AttestationFormat =
-  | "fido-u2f"
-  | "packed"
-  | "android-safetynet"
-  | "android-key"
-  | "tpm"
-  | "apple"
-  | "none"
+  "fido-u2f" | "packed" | "android-safetynet" | "android-key" | "tpm" | "apple" | "none"
 
 /**
  * JSON-serializable variant of

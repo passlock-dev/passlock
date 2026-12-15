@@ -44,7 +44,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 		authorizeOptions = {
 			rpId: config.rpId,
-			userId: String(account.userId),
+			userId: account.userId,
 			userVerification: 'preferred'
 		};
 	} else {

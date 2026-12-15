@@ -26,6 +26,7 @@ import { createSessionRecord } from './sessionRecord';
  * Data required to create a new local user account after signup verification.
  */
 export type CreateUser = {
+	userId: string;
 	email: string;
 	givenName: string;
 	familyName: string;
@@ -37,16 +38,6 @@ export type CreateUser = {
 export type UpdateUserNames = {
 	givenName: string;
 	familyName: string;
-};
-
-/**
- * Minimal user record returned when a new account is created locally.
- */
-export type User = {
-	_tag: 'User';
-	userId: number;
-	email: string;
-	createdAt: number;
 };
 
 /**
@@ -70,7 +61,7 @@ export type AccountNotFound = {
  */
 export type Passkey = {
 	_tag: 'Passkey';
-	userId: number;
+	userId: string;
 	passkeyId: string;
 	username: string | null;
 	platformName: string | null;
@@ -100,7 +91,7 @@ export type PasskeyNotFound = {
 export type Session = {
 	_tag: 'Session';
 	id: string;
-	userId: number;
+	userId: string;
 	createdAt: number;
 	// when the session token was checked
 	lastVerifiedAt: number;
@@ -115,7 +106,7 @@ export type Session = {
  */
 export type SessionUser = {
 	_tag: 'SessionUser';
-	userId: number;
+	userId: string;
 	email: string;
 	givenName: string;
 	familyName: string;
@@ -144,7 +135,7 @@ export type CreatedSession = {
  * Metadata persisted locally after Passlock confirms a passkey registration.
  */
 export type CreatePasskey = {
-	userId: number;
+	userId: string;
 	passkeyId: string;
 	username: string | null;
 	platformName: string | null;
@@ -164,29 +155,21 @@ const isSqliteConstraintError = (e: unknown): e is DrizzleQueryError & { cause: 
 /**
  * Create a local user record after signup has been verified by Passlock.
  */
-export const createUser = async (newUser: CreateUser): Promise<User | DuplicateUser> => {
-	const { email, givenName, familyName } = newUser;
+export const createUser = async (newUser: CreateUser): Promise<SessionUser | DuplicateUser> => {
+	const { userId, email, givenName, familyName } = newUser;
+	const [created] = await db
+		.insert(usersTable)
+		.values({ id: userId, email, givenName, familyName, createdAt: Date.now() })
+		.onConflictDoNothing({ target: usersTable.email })
+		.returning({ userId: usersTable.id });
 
-	try {
-		const createdAt = Date.now();
-		const users = await db
-			.insert(usersTable)
-			.values({ email, givenName, familyName, createdAt })
-			.returning({ userId: usersTable.id, createdAt: usersTable.createdAt });
-
-		const { userId } = users[0];
-
-		return { _tag: 'User', userId, email, createdAt };
-	} catch (e) {
-		if (!isSqliteConstraintError(e) || e.cause.extendedCode !== 'SQLITE_CONSTRAINT_UNIQUE') throw e;
-		return { _tag: '@error/DuplicateUser', email };
-	}
+	return created ? { _tag: 'SessionUser', ...newUser } : { _tag: '@error/DuplicateUser', email };
 };
 
 /**
- * Read a local account by numeric user id.
+ * Read a local account by user ID.
  */
-export const getUserById = async (userId: number): Promise<SessionUser | null> => {
+export const getUserById = async (userId: string): Promise<SessionUser | null> => {
 	const users = await db
 		.select({
 			userId: usersTable.id,
@@ -225,7 +208,7 @@ export const getUserByEmail = async (email: string): Promise<SessionUser | null>
  * Update the locally stored given/family names for an account.
  */
 export const updateUserNames = async (
-	userId: number,
+	userId: string,
 	updateUser: UpdateUserNames
 ): Promise<SessionUser | null> => {
 	const { givenName, familyName } = updateUser;
@@ -250,7 +233,7 @@ export const updateUserNames = async (
  * when another account already owns the new email.
  */
 export const updateUserEmail = async (
-	userId: number,
+	userId: string,
 	email: string
 ): Promise<SessionUser | DuplicateUser | null> => {
 	try {
@@ -279,7 +262,7 @@ export const updateUserEmail = async (
  * The caller must finish Passlock cleanup first. Explicit deletes also work
  * when SQLite foreign key enforcement is disabled.
  */
-export const deleteUser = async (userId: number): Promise<boolean> => {
+export const deleteUser = async (userId: string): Promise<boolean> => {
 	return await db.transaction(async (tx) => {
 		await tx.delete(pendingTotpLoginsTable).where(eq(pendingTotpLoginsTable.userId, userId));
 		await tx.delete(totpAuthenticatorsTable).where(eq(totpAuthenticatorsTable.userId, userId));
@@ -333,7 +316,7 @@ export const createPasskey = async (
 /**
  * Resolve a passkey id to the owning local user.
  */
-export const getUserByPasskeyId = async (passkeyId: string): Promise<{ userId: number } | null> => {
+export const getUserByPasskeyId = async (passkeyId: string) => {
 	const users = await db
 		.select({ userId: passkeysTable.userId })
 		.from(passkeysTable)
@@ -346,7 +329,7 @@ export const getUserByPasskeyId = async (passkeyId: string): Promise<{ userId: n
 /**
  * Count the passkeys linked to a local user for account-management UI.
  */
-export const countPasskeysByUserId = async (userId: number): Promise<number> => {
+export const countPasskeysByUserId = async (userId: string): Promise<number> => {
 	const rows = await db
 		.select({ count: count() })
 		.from(passkeysTable)
@@ -359,7 +342,7 @@ export const countPasskeysByUserId = async (userId: number): Promise<number> => 
 /**
  * List the passkeys linked to a local user for account-management UI.
  */
-export const findPasskeysByUserId = async (userId: number): Promise<Passkey[]> => {
+export const findPasskeysByUserId = async (userId: string): Promise<Passkey[]> => {
 	return await db
 		.select({
 			userId: passkeysTable.userId,
@@ -400,7 +383,7 @@ export const getPasskeysByUsername = async (email: string): Promise<Passkey[]> =
  * Update the locally stored username for every passkey linked to a user.
  */
 export const updatePasskeysByUserId = async (
-	userId: number,
+	userId: string,
 	{ username }: { username: string }
 ): Promise<number> => {
 	const rows = await db
@@ -415,7 +398,7 @@ export const updatePasskeysByUserId = async (
  * Delete one local passkey association for a specific user.
  */
 export const deletePasskeyByUserId = async (
-	userId: number,
+	userId: string,
 	passkeyId: string
 ): Promise<boolean> => {
 	const deleted = await db
@@ -435,7 +418,7 @@ export const deletePasskeyByUserId = async (
  * window afterwards.
  */
 export const createSession = async (
-	userId: number,
+	userId: string,
 	options?: { passkeyVerified?: boolean }
 ): Promise<CreatedSession> => {
 	// Retain the existing collision retry for ordinary session creation.
@@ -593,7 +576,7 @@ export const invalidateSession = async (sessionId: string): Promise<void> => {
 /**
  * Delete every local session belonging to the supplied user.
  */
-export const invalidateSessionsByUserId = async (userId: number): Promise<void> => {
+export const invalidateSessionsByUserId = async (userId: string): Promise<void> => {
 	await db.delete(sessionsTable).where(eq(sessionsTable.userId, userId));
 };
 

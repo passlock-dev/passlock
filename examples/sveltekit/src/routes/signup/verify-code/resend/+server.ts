@@ -33,12 +33,7 @@ export const POST: RequestHandler = async ({ cookies }) => {
 	const { challenge } = pendingContext;
 
 	return resendMailboxChallenge({
-		create: () =>
-			createOrRefreshSignupChallenge({
-				email: challenge.email,
-				givenName: challenge.givenName,
-				familyName: challenge.familyName
-			}),
+		create: () => createOrRefreshSignupChallenge(challenge),
 		setPendingCookie: (pending) => setSignupLoginCookie(cookies, pending),
 		onErrorResult: (result) => {
 			if (result._tag === '@error/DuplicateUser') {

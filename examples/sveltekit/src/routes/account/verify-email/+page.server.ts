@@ -14,7 +14,7 @@ import { setError } from 'sveltekit-superforms';
 import { toAccountLocation } from '#lib/shared/queryState.js';
 import { getAccountEmailErrorLocation } from './challenge.js';
 
-const getPendingEmailChangeContext = (cookies: Cookies, userId: number) =>
+const getPendingEmailChangeContext = (cookies: Cookies, userId: string) =>
 	getPendingChallengeContext({
 		cookies,
 		getPendingCookie: getEmailChangeCookie,

@@ -40,7 +40,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	}
 
 	if (
-		principal.userId !== String(user.userId) ||
+		principal.userId !== user.userId ||
 		!principal.passkey?.verified ||
 		!principal.passkey.userVerified
 	) {

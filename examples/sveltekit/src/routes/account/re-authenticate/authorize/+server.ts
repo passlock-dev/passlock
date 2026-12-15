@@ -26,7 +26,7 @@ export const POST: RequestHandler = async ({ locals }) => {
 	const authorizedAuthentication = await PasslockServer.authorizePasskeyAuthentication(
 		{
 			rpId: config.rpId,
-			userId: String(locals.user.userId),
+			userId: locals.user.userId,
 			userVerification: 'required'
 		},
 		config

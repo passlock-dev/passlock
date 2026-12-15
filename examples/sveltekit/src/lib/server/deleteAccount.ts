@@ -7,9 +7,9 @@ import { deleteUser } from './repository';
  * These stores cannot share an ACID transaction. If local cleanup fails after
  * remote success, the idempotent remote operation lets a retry finish cleanup.
  */
-export const deleteAccount = async (userId: number) => {
+export const deleteAccount = async (userId: string) => {
 	const sdk = new Passlock(getPasslockConfig());
-	const result = await sdk.deleteUser({ userId: String(userId) });
+	const result = await sdk.deleteUser({ userId });
 	if (result.failure) return result;
 	return (await deleteUser(userId)) ? result : null;
 };

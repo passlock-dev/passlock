@@ -8,7 +8,7 @@ import type { CreatedSession } from './repository';
 /** Insert a new session using either the database or the caller's transaction. */
 export const createSessionRecord = async (
 	database: Pick<typeof db, 'insert'>,
-	userId: number,
+	userId: string,
 	options?: { passkeyVerified?: boolean; totpVerified?: boolean }
 ): Promise<CreatedSession> => {
 	const id = generateRandomString(SESSION_ID_LENGTH);

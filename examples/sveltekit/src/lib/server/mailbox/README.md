@@ -54,11 +54,10 @@ Key responsibilities:
   `MailboxChallengeVerified` or a typed verification error.
 - `validateMailboxChallenge(...)` applies app-level checks after loading or
   verifying a challenge:
+  - The challenge must carry a user ID
   - `purpose` must match the current flow
   - `metadata` must match the expected Valibot schema
   - `processExpiresAt` must still be in range
-- `parseChallengeUserId(...)` converts the Passlock `userId` binding into the
-  local numeric user id used by the sample app.
 - `createChallengeRateLimitView(...)` and
   `getChallengeCodeErrorMessage(...)` shape shared UI state.
 
@@ -86,7 +85,12 @@ entry form used by all verification pages.
 
 ### `signupChallenge.ts`
 
-Signup stores extra metadata in the challenge:
+Signup generates a UUID before sending the first code and stores it on the
+Passlock challenge as the user ID. Resends reuse it. After verification the
+demo uses that UUID as the SQLite user primary key and as the account ID for
+Passlock operations.
+
+Signup also stores extra metadata in the challenge:
 
 - `givenName`
 - `familyName`
@@ -121,12 +125,13 @@ an existing local account.
 
 ### `emailChange.ts`
 
-Login and email change also uses the shared base metadata, but they additionally bind the challenge to a Passlock `userId`. The sample app uses that binding to ensure the verified challenge belongs to the currently signed-in user.
+The email-change flow binds the challenge to the signed-in account's Passlock
+user ID. Verification checks that binding before updating the account.
 
 Important types:
 
-- `EmailChangeChallenge`: validated local challenge including the bound numeric
-  `userId`
+- `EmailChangeChallenge`: validated local challenge including the bound
+  Passlock user ID
 - `CreatedEmailChangeChallenge`: creation result used to set the pending cookie
 - `EmailChangeSuccess`: success result after the local email address has been
   updated

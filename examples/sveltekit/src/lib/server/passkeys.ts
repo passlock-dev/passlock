@@ -10,13 +10,13 @@ import * as PasslockServer from '@passlock/server';
  * separate local-device update afterwards.
  */
 export const updatePasskeys = async (input: {
-	userId: number;
+	userId: string;
 	username: string;
 	displayName?: string | undefined;
 }) => {
 	const vaultResult = await PasslockServer.updatePasskeys(
 		{
-			userId: String(input.userId),
+			userId: input.userId,
 			username: input.username,
 			displayName: input.displayName
 		},

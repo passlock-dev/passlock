@@ -48,7 +48,7 @@ export type ChallengeAttemptsExceededError = PasslockServer.ChallengeAttemptsExc
 export const getPasslockMailboxChallenge = async (input: {
 	challengeId: string;
 }): Promise<MailboxChallengeDetails | null> => {
-	const result = await PasslockServer.getMailboxChallenge(input, getPasslockConfig());
+	const result = await new PasslockServer.Passlock(getPasslockConfig()).getMailboxChallenge(input);
 
 	if (result.failure) {
 		if (PasslockServer.isNotFoundError(result.error)) {
@@ -69,15 +69,15 @@ export const getPasslockMailboxChallenge = async (input: {
 export const createPasslockMailboxChallenge = async (input: {
 	email: string;
 	purpose: string;
-	userId?: string;
+	userId: string;
 	metadata: MailboxChallengeMetadata;
 	invalidateOthers?: boolean;
 	skipRateLimit?: boolean;
 }): Promise<PasslockServer.MailboxChallengeCreated | ChallengeRateLimitedError> => {
-	const result = await PasslockServer.createMailboxChallenge(
-		{ ...input, sendEmail },
-		getPasslockConfig()
-	);
+	const result = await new PasslockServer.Passlock(getPasslockConfig()).createMailboxChallenge({
+		...input,
+		sendEmail
+	});
 
 	if (result.failure) {
 		if (PasslockServer.isChallengeRateLimitedError(result)) {
@@ -106,7 +106,9 @@ export const verifyPasslockMailboxChallenge = async (input: {
 	| ChallengeExpiredError
 	| ChallengeAttemptsExceededError
 > => {
-	const result = await PasslockServer.verifyMailboxChallenge(input, getPasslockConfig());
+	const result = await new PasslockServer.Passlock(getPasslockConfig()).verifyMailboxChallenge(
+		input
+	);
 
 	if (!result.success) {
 		if (result._tag === '@error/Forbidden') {
@@ -185,7 +187,7 @@ type ValidatedMailboxChallenge<TMetadata extends BaseMetadata> = {
 	_tag: 'ValidatedMailboxChallenge';
 	id: string;
 	email: string;
-	userId: string | undefined;
+	userId: string;
 	metadata: TMetadata;
 };
 
@@ -204,6 +206,8 @@ export const validateMailboxChallenge = <TMetadata extends BaseMetadata>(
 	if (details.purpose !== options.purpose) {
 		return createInvalidChallengeError(`Challenge purpose does not match ${options.purpose} flow`);
 	}
+
+	if (!details.userId) return createInvalidChallengeError('Challenge is not bound to a user');
 
 	const parsed = v.safeParse(options.metadataSchema, details.metadata);
 	if (!parsed.success) {
@@ -257,22 +261,6 @@ export const verifyAndProjectMailboxChallenge = async <TChallenge>(
 	if (result._tag !== 'ChallengeVerified') return result;
 
 	return project(result.challenge);
-};
-
-/**
- * Parse a challenge-bound numeric user id, returning a challenge error when
- * the binding is missing or malformed.
- */
-export const parseChallengeUserId = (
-	userIdRaw: string | undefined,
-	invalidMessage = 'Challenge is not bound to a valid user'
-): number | InvalidChallengeError => {
-	const userId = userIdRaw && /^\d+$/.test(userIdRaw) ? Number(userIdRaw) : Number.NaN;
-	if (!Number.isSafeInteger(userId) || userId <= 0) {
-		return createInvalidChallengeError(invalidMessage);
-	}
-
-	return userId;
 };
 
 /**

@@ -49,8 +49,7 @@ export type Err<E extends object> = E & {
  * @category Common
  */
 export type Result<T extends object, E extends object> =
-  | Ok<T>
-  | (E extends unknown ? Err<E> : never)
+  Ok<T> | (E extends unknown ? Err<E> : never)
 
 const hasOwnProperty = (payload: object, property: PropertyKey): boolean =>
   Object.hasOwn(payload, property)
