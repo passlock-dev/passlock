@@ -85,7 +85,7 @@
  * `true`. Unexpected transport or service failures reject the promise.
  * The SDK sends each request once.
  *
- * @categoryDescription Principal
+ * @categoryDescription Passkey verification
  * Functions and related types for exchanging browser codes and verifying
  * Passlock tokens.
  *
@@ -152,13 +152,19 @@ import {
   prunePasskeys as prunePasskeysE,
   updatePasskeys as updatePasskeysE,
 } from "./passkey/passkey.js"
-import type { ExchangeCodeOptions, VerifyIdTokenOptions } from "./principal/principal.js"
+import type {
+  ExchangeCodeOptions,
+  VerifyIdTokenOptions,
+} from "./passkey-verification/passkeyVerification.js"
 import {
   exchangeCode as exchangeCodeE,
   verifyIdToken as verifyIdTokenE,
-} from "./principal/principal.js"
+} from "./passkey-verification/passkeyVerification.js"
 import { type Result, toErrResult, toOkResult } from "./safe-result.js"
-import type { ExtendedPrincipal, Principal } from "./schemas/principal.js"
+import type {
+  PasskeyCodeExchangeResult,
+  PasskeyVerificationResult,
+} from "./schemas/passkeyResult.js"
 import type { AuthenticatedOptions, PasslockOptions } from "./shared.js"
 
 import * as Totp from "./totp/totp.js"
@@ -606,18 +612,18 @@ export class Passlock {
    * The `@passlock/browser` library generates codes, which you will send to
    * your backend for verification.
    *
-   * Use this function to exchange the code for details about
+   * Call `GET /v2/{tenancyId}/code/{code}` to exchange the code for details about
    * the registration or authentication operation.
    *
    * **Note:** a code is valid for 5 minutes.
    *
-   * @see {@link ExtendedPrincipal}
+   * @see {@link PasskeyCodeExchangeResult}
    *
    * @param options Code exchange request options.
    * @returns A promise resolving to a {@link Result} whose success branch contains
-   * an extended principal and whose error branch contains an API error.
+   * a {@link PasskeyCodeExchangeResult} and whose error branch contains an API error.
    *
-   * @category Principal
+   * @category Passkey verification
    */
   exchangeCode(options: Parameters<typeof exchangeCode>[0]): ReturnType<typeof exchangeCode> {
     return exchangeCode(options, this.#config)
@@ -632,13 +638,13 @@ export class Passlock {
    * bear in mind that for environments such as AWS Lambda it will make the call
    * on each cold start, so it might be slower than {@link exchangeCode}.
    *
-   * @see {@link Principal}
+   * @see {@link PasskeyVerificationResult}
    *
    * @param options ID token verification request options.
    * @returns A promise resolving to a {@link Result} whose success branch contains
-   * a verified principal and whose error branch contains a verification error.
+   * a passkey verification result and whose error branch contains a verification error.
    *
-   * @category Principal
+   * @category Passkey verification
    */
   verifyIdToken(options: Parameters<typeof verifyIdToken>[0]): ReturnType<typeof verifyIdToken> {
     return verifyIdToken(options, this.#config)
@@ -914,24 +920,24 @@ export const listPasskeys = (
  * The `@passlock/browser` library generates codes, which you will send to
  * your backend for verification.
  *
- * Use this function to exchange the code for details about
+ * Call `GET /v2/{tenancyId}/code/{code}` to exchange the code for details about
  * the registration or authentication operation.
  *
  * **Note:** a code is valid for 5 minutes.
  *
- * @see {@link ExtendedPrincipal}
+ * @see {@link PasskeyCodeExchangeResult}
  *
  * @param options Code exchange request options.
  * @param config Shared Passlock configuration for the request.
  * @returns A promise resolving to a {@link Result} whose success branch contains
- * an extended principal and whose error branch contains an API error.
+ * a {@link PasskeyCodeExchangeResult} and whose error branch contains an API error.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const exchangeCode = (
   options: ExchangeCodeOptions,
   config: AuthenticatedOptions
-): Promise<Result<ExtendedPrincipal, ForbiddenError | InvalidCodeError>> =>
+): Promise<Result<PasskeyCodeExchangeResult, ForbiddenError | InvalidCodeError>> =>
   runSafe(exchangeCodeE(options, config))
 
 /**
@@ -943,19 +949,20 @@ export const exchangeCode = (
  * bear in mind that for environments such as AWS Lambda it will make the call
  * on each cold start, so it might be slower than {@link exchangeCode}.
  *
- * @see {@link Principal}
+ * @see {@link PasskeyVerificationResult}
  *
  * @param options ID token verification request options.
  * @param config Shared Passlock configuration for the request.
  * @returns A promise resolving to a {@link Result} whose success branch contains
- * a verified principal and whose error branch contains a verification error.
+ * a passkey verification result and whose error branch contains a verification error.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const verifyIdToken = (
   options: VerifyIdTokenOptions,
   config: PasslockOptions
-): Promise<Result<Principal, VerificationError>> => runSafe(verifyIdTokenE(options, config))
+): Promise<Result<PasskeyVerificationResult, VerificationError>> =>
+  runSafe(verifyIdTokenE(options, config))
 
 /* Re-exports */
 
@@ -1045,7 +1052,7 @@ export {
 export type {
   ExchangeCodeOptions,
   VerifyIdTokenOptions,
-} from "./principal/principal.js"
+} from "./passkey-verification/passkeyVerification.js"
 export type { Err, Ok, Result } from "./safe-result.js"
 export type {
   CredentialDeviceType,
@@ -1053,8 +1060,14 @@ export type {
   PasskeyManagementWarningCode,
   Transports,
 } from "./schemas/passkey.js"
-export type { ExtendedPrincipal, Principal } from "./schemas/principal.js"
-export { isExtendedPrincipal, isPrincipal } from "./schemas/principal.js"
+export type {
+  PasskeyCodeExchangeResult,
+  PasskeyVerificationResult,
+} from "./schemas/passkeyResult.js"
+export {
+  isPasskeyCodeExchangeResult,
+  isPasskeyVerificationResult,
+} from "./schemas/passkeyResult.js"
 export type {
   AuthenticatedOptions,
   PasslockOptions,
@@ -1277,7 +1290,7 @@ export { isFindAllUserEvents, isFindAllUsers, isUser, isUserSuspended } from "./
  * Atomically delete a user's Passlock passkeys, TOTP authenticators, and unexpired
  * pending mailbox challenges explicitly linked to that user. At commit, the
  * user is hidden from the directory and their outstanding passkey ceremonies,
- * principal codes, and prepared passkey management instructions become unusable.
+ * passkey verification codes, and prepared passkey management instructions become unusable.
  * Previously issued ID tokens can still pass offline verification until expiry.
  *
  * Passlock removes remaining historical records, including retained activity,

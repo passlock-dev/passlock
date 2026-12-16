@@ -4,7 +4,10 @@ const lookupTenancyId = pipe(Config.String("PASSLOCK_TENANCY_ID"), Config.withDe
 
 const lookupPasskeyId = pipe(Config.String("PASSLOCK_PASSKEY_ID"), Config.withDefault("itPasskey"))
 
-const lookupCode = pipe(Config.String("PASSLOCK_PRINCIPAL_CODE"), Config.withDefault("itPrincipal"))
+const lookupCode = pipe(
+  Config.String("PASSLOCK_CODE_EXCHANGE_CODE"),
+  Config.withDefault("itCodeExchange")
+)
 
 const lookupApiKey = pipe(
   Config.Redacted("PASSLOCK_API_KEY"),

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Passkey registration and authentication success responses use `result` with the `PasskeyVerificationResult` discriminator. Read `response.value.result` after checking `response.success` in the Browser SDK.
+- The Server SDK returns `PasskeyVerificationResult` from `verifyIdToken` and `PasskeyCodeExchangeResult` from `exchangeCode` on success. Update your type imports, guards, and discriminator checks. Direct REST callers must move code exchange to `GET /v2/{tenancyId}/code/{code}`, which returns the `PasskeyCodeExchangeResult` discriminator.
+- Coordinate the Browser and Server SDK upgrades with the v2 API cutover.
+
 ## [2.14.1] - 2026-12-15
 
 ### Added

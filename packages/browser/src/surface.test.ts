@@ -7,6 +7,7 @@ import type {
   Err,
   Ok,
   OrphanedPasskeyError,
+  PasskeyVerificationResult,
   PruningError,
   PruningSuccess,
   RegistrationError,
@@ -32,6 +33,26 @@ describe("public surface", () => {
     expectTypeOf(root.isNetworkError).toBeFunction()
     expectTypeOf(root.isPasskeySupport).toBeFunction()
     expectTypeOf(root.isAutofillSupport).toBeFunction()
+  })
+
+  it.each([
+    ["RegistrationSuccess", root.isRegistrationSuccess],
+    ["AuthenticationSuccess", root.isAuthenticationSuccess],
+  ] as const)("validates the nested passkey verification result of %s", (_tag, isSuccess) => {
+    const response = { _tag, code: "code", id_token: "id_token" }
+    const result: PasskeyVerificationResult = {
+      _tag: "PasskeyVerificationResult",
+      authenticatorId: "passkey-id",
+      userId: "user-id",
+    }
+
+    expectTypeOf<RegistrationSuccess["result"]>().toEqualTypeOf<PasskeyVerificationResult>()
+    expectTypeOf<AuthenticationSuccess["result"]>().toEqualTypeOf<PasskeyVerificationResult>()
+    expect(isSuccess({ ...response, result })).toBe(true)
+    expect(isSuccess(response)).toBe(false)
+    expect(isSuccess({ ...response, result: { ...result, _tag: "Unknown" } })).toBe(false)
+    expect(isSuccess({ ...response, result: { ...result, userId: 42 } })).toBe(false)
+    expect(isSuccess({ ...response, result: { ...result, authenticatorId: null } })).toBe(false)
   })
 
   it("returns Result envelopes from root functions", () => {

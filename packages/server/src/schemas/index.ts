@@ -1,6 +1,6 @@
 export * from "./challenge.js"
 export * from "./errors.js"
 export * from "./passkey.js"
-export * from "./principal.js"
+export * from "./passkeyResult.js"
 export * from "./signup.js"
 export * from "./totp.js"

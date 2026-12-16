@@ -57,17 +57,17 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	// Exchange the code with Passlock so the server can trust the registration.
-	const principal = await PasslockServer.exchangeCode(payload.output, getPasslockConfig());
-	if (principal.failure) {
+	const exchangeResult = await PasslockServer.exchangeCode(payload.output, getPasslockConfig());
+	if (exchangeResult.failure) {
 		return errorResponse('Unable to verify passkey', 500);
 	}
 
-	if (principal.userId !== event.locals.user.userId) {
+	if (exchangeResult.userId !== event.locals.user.userId) {
 		return errorResponse('Passkey registration was authorized for a different account.', 403);
 	}
 
 	const passlockPasskey = await PasslockServer.getPasskey(
-		{ passkeyId: principal.authenticatorId },
+		{ passkeyId: exchangeResult.authenticatorId },
 		getPasslockConfig()
 	);
 
@@ -82,7 +82,7 @@ export const POST: RequestHandler = async (event) => {
 		userId: event.locals.user.userId,
 		passkeyId: passlockPasskey.id,
 		username: passlockPasskey.credential.username,
-		platformName: passlockPasskey.platform?.name ?? principal.passkey?.platformName ?? null,
+		platformName: passlockPasskey.platform?.name ?? exchangeResult.passkey?.platformName ?? null,
 		platformIcon: passlockPasskey.platform?.icon ?? null
 	});
 

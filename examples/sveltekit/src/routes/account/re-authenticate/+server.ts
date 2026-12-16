@@ -37,28 +37,28 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return errorResponse('Invalid request. Expected code.', 400);
 	}
 
-	const principal = await PasslockServer.exchangeCode(
+	const exchangeResult = await PasslockServer.exchangeCode(
 		{
 			code: payload.output.code
 		},
 		getPasslockConfig()
 	);
 
-	if (principal.failure) {
-		const status = principal._tag === '@error/InvalidCode' ? 401 : 500;
-		return errorResponse(principal.message, status);
+	if (exchangeResult.failure) {
+		const status = exchangeResult._tag === '@error/InvalidCode' ? 401 : 500;
+		return errorResponse(exchangeResult.message, status);
 	}
 
 	if (
-		principal.userId !== locals.user.userId ||
-		!principal.passkey?.verified ||
-		!principal.passkey.userVerified
+		exchangeResult.userId !== locals.user.userId ||
+		!exchangeResult.passkey?.verified ||
+		!exchangeResult.passkey.userVerified
 	) {
 		return errorResponse('A verified passkey belonging to this account is required.', 403);
 	}
 	// Re-authentication is only valid when the presented passkey still belongs
 	// to the signed-in account.
-	const user = await getUserByPasskeyId(principal.authenticatorId);
+	const user = await getUserByPasskeyId(exchangeResult.authenticatorId);
 	if (!user || user.userId !== locals.user.userId) {
 		return errorResponse('That passkey does not belong to this account.', 403);
 	}

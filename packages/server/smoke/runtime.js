@@ -47,8 +47,8 @@ const assertServerSurface = (module, label) => {
     "listPasskeys",
     "exchangeCode",
     "verifyIdToken",
-    "isExtendedPrincipal",
-    "isPrincipal",
+    "isPasskeyCodeExchangeResult",
+    "isPasskeyVerificationResult",
   ]) {
     assertFunction(module, name, label)
   }

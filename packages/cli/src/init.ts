@@ -113,7 +113,7 @@ export const signup = (
 
       return yield* pipe(
         Match.value(encoded),
-        Match.tag("TenancyData", (principal) => Effect.succeed(principal)),
+        Match.tag("TenancyData", (tenancyData) => Effect.succeed(tenancyData)),
         Match.tag("@error/InvalidEmail", (err) => Effect.fail(err)),
         Match.tag("@error/DuplicateEmail", (err) => Effect.fail(err)),
         Match.exhaustive

@@ -581,7 +581,7 @@ await test('the actual passkey recovery route consumes pending state and creates
 	let verified = false;
 	Passlock.prototype.exchangeCode = (async () =>
 		ok({
-			_tag: 'ExtendedPrincipal',
+			_tag: 'PasskeyCodeExchangeResult',
 			id: 'verified-login',
 			authenticatorType: 'passkey',
 			createdAt: Date.now(),

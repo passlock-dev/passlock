@@ -763,4 +763,4 @@ export {
   isAutofillSupport,
   isPasskeySupport,
 } from "./passkey/support.js"
-export type { Principal } from "./principal.js"
+export type { PasskeyVerificationResult } from "./passkeyVerificationResult.js"

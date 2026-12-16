@@ -183,7 +183,7 @@ Setup is returned only by creation. Get/list never recover it. If creation's
 response is lost, abandon or delete that pending enrollment and start a new one.
 Do not blindly retry creation: an interrupted response may follow a committed
 creation. Confirmation activates the authenticator but does not create a
-principal, token or application session.
+passkey result, token or application session.
 
 ### Verification and ownership
 

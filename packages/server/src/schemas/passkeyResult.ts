@@ -1,14 +1,14 @@
 import { Schema } from "effect"
 import type { satisfy } from "./satisfy.js"
 
-/* Principal */
+/* PasskeyVerificationResult */
 
 /**
- * Schema for the principal payload produced after verifying an `id_token`.
+ * Schema for the passkey verification payload produced after verifying an `id_token`.
  *
- * @category Principal
+ * @category Passkey verification
  */
-export const PrincipalSchema = Schema.TaggedStruct("Principal", {
+export const PasskeyVerificationResultSchema = Schema.TaggedStruct("PasskeyVerificationResult", {
   id: Schema.String,
   authenticatorId: Schema.String,
   authenticatorType: Schema.Literal("passkey"),
@@ -24,13 +24,13 @@ export const PrincipalSchema = Schema.TaggedStruct("Principal", {
 })
 
 /**
- * Principal payload describing a completed authentication or registration
+ * PasskeyVerificationResult payload describing a completed authentication or registration
  * operation.
  *
- * @category Principal
+ * @category Passkey verification
  */
-export type Principal = {
-  readonly _tag: "Principal"
+export type PasskeyVerificationResult = {
+  readonly _tag: "PasskeyVerificationResult"
   readonly id: string
   readonly userId: string
   readonly createdAt: number
@@ -46,21 +46,25 @@ export type Principal = {
 }
 
 /**
- * Type guard for {@link Principal}.
+ * Type guard for {@link PasskeyVerificationResult}.
  *
- * @category Principal
+ * @category Passkey verification
  */
-export const isPrincipal = (payload: unknown): payload is Principal =>
-  Schema.is(PrincipalSchema)(payload)
+export const isPasskeyVerificationResult = (
+  payload: unknown
+): payload is PasskeyVerificationResult => Schema.is(PasskeyVerificationResultSchema)(payload)
 
-type _Principal = satisfy<typeof PrincipalSchema.Type, Principal>
+type _PasskeyVerificationResult = satisfy<
+  typeof PasskeyVerificationResultSchema.Type,
+  PasskeyVerificationResult
+>
 
 /**
- * Schema for the richer principal payload returned by `exchangeCode`.
+ * Schema for the richer passkey verification payload returned by `exchangeCode`.
  *
- * @category Principal
+ * @category Passkey verification
  */
-export const ExtendedPrincipalSchema = Schema.TaggedStruct("ExtendedPrincipal", {
+export const PasskeyCodeExchangeResultSchema = Schema.TaggedStruct("PasskeyCodeExchangeResult", {
   id: Schema.String,
   authenticatorId: Schema.String,
   authenticatorType: Schema.Literal("passkey"),
@@ -81,15 +85,15 @@ export const ExtendedPrincipalSchema = Schema.TaggedStruct("ExtendedPrincipal", 
 })
 
 /**
- * Extended principal payload returned by `exchangeCode`.
+ * Code exchange payload returned by `exchangeCode`.
  *
- * In addition to the base principal fields it includes request metadata such as
+ * In addition to the verification fields it includes request metadata such as
  * IP address and user agent when available.
  *
- * @category Principal
+ * @category Passkey verification
  */
-export type ExtendedPrincipal = {
-  readonly _tag: "ExtendedPrincipal"
+export type PasskeyCodeExchangeResult = {
+  readonly _tag: "PasskeyCodeExchangeResult"
   readonly id: string
   readonly authenticatorId: string
   readonly authenticatorType: "passkey"
@@ -110,19 +114,23 @@ export type ExtendedPrincipal = {
 }
 
 /**
- * Type guard for {@link ExtendedPrincipal}.
+ * Type guard for {@link PasskeyCodeExchangeResult}.
  *
- * @category Principal
+ * @category Passkey verification
  */
-export const isExtendedPrincipal = (payload: unknown): payload is ExtendedPrincipal =>
-  Schema.is(ExtendedPrincipalSchema)(payload)
+export const isPasskeyCodeExchangeResult = (
+  payload: unknown
+): payload is PasskeyCodeExchangeResult => Schema.is(PasskeyCodeExchangeResultSchema)(payload)
 
-type _ExtendedPrincipal = satisfy<typeof ExtendedPrincipalSchema.Type, ExtendedPrincipal>
+type _PasskeyCodeExchangeResult = satisfy<
+  typeof PasskeyCodeExchangeResultSchema.Type,
+  PasskeyCodeExchangeResult
+>
 
 /**
- * Schema for the Passlock JWT claims used by {@link PrincipalSchema}.
+ * Schema for the Passlock JWT claims used by {@link PasskeyVerificationResultSchema}.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const IdTokenSchema = Schema.TaggedStruct("IdToken", {
   "a:id": Schema.String,
@@ -140,7 +148,7 @@ export const IdTokenSchema = Schema.TaggedStruct("IdToken", {
  * Decoded Passlock JWT claims used internally when verifying `id_token`
  * payloads.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export type IdToken = {
   readonly "a:id": string
@@ -158,7 +166,7 @@ export type IdToken = {
 /**
  * Type guard for {@link IdToken}.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const isIdToken = (payload: unknown): payload is IdToken => Schema.is(IdTokenSchema)(payload)
 

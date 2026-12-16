@@ -8,7 +8,7 @@ We prefer a functional programming style, our preferred library is [Effect][effe
 
 ### "Safe" functions
 
-These safe entrypoints return result envelopes over the original payloads. For example, given the function `exchangeCode` in `src/principal/principal.ts` returning an `Effect<A, E>`, we expose an `exchangeCode` in `src/index.ts` returning a `Promise<Result<A, E>>`, where:
+These safe entrypoints return result envelopes over the original payloads. For example, given the function `exchangeCode` in `src/passkey-verification/passkeyVerification.ts` returning an `Effect<A, E>`, we expose an `exchangeCode` in `src/index.ts` returning a `Promise<Result<A, E>>`, where:
 
 - `Ok<A>` is `A & { readonly success: true; readonly failure: false; readonly value: A }`
 - `Err<E>` is `E & { readonly success: false; readonly failure: true; readonly error: E }`

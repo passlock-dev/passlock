@@ -3,15 +3,20 @@ import { Effect, Layer, pipe } from "effect"
 import * as jose from "jose"
 import { expect } from "vitest"
 import { getHeaderValue } from "../../test/utils.js"
+import {
+  isPasskeyVerificationResult,
+  Passlock,
+  verifyIdToken as verifyIdTokenSafe,
+} from "../index.js"
 import { NetworkFetch } from "../network.js"
-import { exchangeCode, verifyIdToken } from "./principal.js"
+import { exchangeCode, verifyIdToken } from "./passkeyVerification.js"
 
 const code = "dummyCode"
 const tenancyId = "dummyTenancyId"
 const apiKey = "dummyApiKey"
 
-const principalResponse = {
-  _tag: "ExtendedPrincipal",
+const exchangeResponse = {
+  _tag: "PasskeyCodeExchangeResult",
   id: "dummyAuthenticatorId",
   authenticatorId: "dummyAuthenticatorId",
   authenticatorType: "passkey",
@@ -30,7 +35,7 @@ const principalResponse = {
 
 describe(exchangeCode.name, () => {
   describe("when the code is valid", () => {
-    it.effect("should return the extended principal", () =>
+    it.effect("should return the code exchange result", () =>
       Effect.gen(function* () {
         let invokedUrl: string | undefined
         let method: string | undefined
@@ -39,23 +44,23 @@ describe(exchangeCode.name, () => {
           invokedUrl = String(url)
           method = init?.method
           return Promise.resolve(
-            new Response(JSON.stringify(principalResponse), {
+            new Response(JSON.stringify(exchangeResponse), {
               status: 200,
             })
           )
         })
 
-        const principal = yield* exchangeCode(
+        const exchangeResult = yield* exchangeCode(
           { code },
           { apiKey, tenancyId },
           Layer.succeed(NetworkFetch, testFetch)
         )
 
-        expect(principal._tag).toEqual("ExtendedPrincipal")
-        expect(principal.metadata.ipAddress).toEqual("127.0.0.1")
-        expect(principal.metadata.userAgent).toEqual("Safari")
+        expect(exchangeResult._tag).toEqual("PasskeyCodeExchangeResult")
+        expect(exchangeResult.metadata.ipAddress).toEqual("127.0.0.1")
+        expect(exchangeResult.metadata.userAgent).toEqual("Safari")
 
-        expect(invokedUrl).toEqual(`https://api.passlock.dev/v2/${tenancyId}/principal/${code}`)
+        expect(invokedUrl).toEqual(`https://api.passlock.dev/v2/${tenancyId}/code/${code}`)
 
         expect(method).toEqual("GET")
       })
@@ -91,7 +96,7 @@ describe(exchangeCode.name, () => {
       const testFetch = vi.fn<typeof fetch>((url) => {
         invokedUrl = String(url)
         return Promise.resolve(
-          new Response(JSON.stringify(principalResponse), {
+          new Response(JSON.stringify(exchangeResponse), {
             status: 200,
           })
         )
@@ -99,7 +104,7 @@ describe(exchangeCode.name, () => {
 
       yield* exchangeCode({ code }, { apiKey, tenancyId }, Layer.succeed(NetworkFetch, testFetch))
 
-      expect(invokedUrl).toEqual(`https://api.passlock.dev/v2/${tenancyId}/principal/${code}`)
+      expect(invokedUrl).toEqual(`https://api.passlock.dev/v2/${tenancyId}/code/${code}`)
     })
   )
 
@@ -113,7 +118,7 @@ describe(exchangeCode.name, () => {
         }
 
         return Promise.resolve(
-          new Response(JSON.stringify(principalResponse), {
+          new Response(JSON.stringify(exchangeResponse), {
             status: 200,
           })
         )
@@ -147,7 +152,7 @@ describe(exchangeCode.name, () => {
 })
 
 describe(verifyIdToken.name, () => {
-  it.effect("should return the principal for a valid token", () =>
+  it.effect("should return the verificationResult for a valid token", () =>
     Effect.gen(function* () {
       const { privateKey, publicKey } = yield* Effect.tryPromise(() =>
         jose.generateKeyPair("RS256")
@@ -200,24 +205,35 @@ describe(verifyIdToken.name, () => {
           globalThis.fetch = originalFetch
         })
 
-      const principal = yield* Effect.acquireUseRelease(
+      const verificationResult = yield* Effect.acquireUseRelease(
         mockGlobalFetch,
         () =>
           Effect.gen(function* () {
-            const principal = yield* verifyIdToken({ token }, { tenancyId })
+            const verificationResult = yield* verifyIdToken({ token }, { tenancyId })
             const repeated = yield* verifyIdToken({ token }, { tenancyId })
-            expect(repeated).toEqual(principal)
+            expect(repeated).toEqual(verificationResult)
+            const standalone = yield* Effect.promise(() =>
+              verifyIdTokenSafe({ token }, { tenancyId })
+            )
+            const client = new Passlock({ tenancyId, apiKey })
+            const classResult = yield* Effect.promise(() => client.verifyIdToken({ token }))
+            expect(standalone.success).toBe(true)
+            expect(classResult.success).toBe(true)
+            expect(isPasskeyVerificationResult(standalone)).toBe(true)
+            expect(isPasskeyVerificationResult(classResult)).toBe(true)
+            expect(standalone).toEqual(verificationResult)
+            expect(classResult).toEqual(verificationResult)
             expect(globalThis.fetch).toHaveBeenCalledOnce()
-            return principal
+            return verificationResult
           }),
         restoreGlobalFetch
       )
 
-      expect(principal._tag).toEqual("Principal")
-      expect(principal.userId).toEqual("dummyUserId")
-      expect(principal.authenticatorId).toEqual("dummyAuthenticatorId")
-      expect(principal.passkey?.verified).toBe(true)
-      expect(principal.passkey?.userVerified).toBe(true)
+      expect(verificationResult._tag).toEqual("PasskeyVerificationResult")
+      expect(verificationResult.userId).toEqual("dummyUserId")
+      expect(verificationResult.authenticatorId).toEqual("dummyAuthenticatorId")
+      expect(verificationResult.passkey?.verified).toBe(true)
+      expect(verificationResult.passkey?.userVerified).toBe(true)
     })
   )
 })

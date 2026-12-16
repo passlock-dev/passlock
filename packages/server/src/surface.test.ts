@@ -6,7 +6,6 @@ import type {
   ChallengeExpiredError,
   ChallengeRateLimitedError,
   Err,
-  ExtendedPrincipal,
   ForbiddenError,
   InvalidChallengeCodeError,
   InvalidChallengeError,
@@ -15,8 +14,9 @@ import type {
   MailboxChallengeDetails,
   NotFoundError,
   Ok,
+  PasskeyCodeExchangeResult,
+  PasskeyVerificationResult,
   PreparedPasskeyDeletion,
-  Principal,
   Result,
   VerificationError,
 } from "./index.js"
@@ -26,10 +26,10 @@ import {
   type exchangeCode,
   type getMailboxChallenge,
   isChallengeRateLimitedError,
-  isExtendedPrincipal,
   isForbiddenError,
   isMailboxChallengeCreated,
   isMailboxChallengeDetails,
+  isPasskeyCodeExchangeResult,
   Passlock,
   type verifyIdToken,
   type verifyMailboxChallenge,
@@ -88,7 +88,7 @@ describe("public surface", () => {
   })
 
   it("exports shared types and guards", () => {
-    expectTypeOf(isExtendedPrincipal).toBeFunction()
+    expectTypeOf(isPasskeyCodeExchangeResult).toBeFunction()
     expectTypeOf(isForbiddenError).toBeFunction()
     expectTypeOf(isChallengeRateLimitedError).toBeFunction()
     expectTypeOf(isMailboxChallengeCreated).toBeFunction()
@@ -148,11 +148,14 @@ describe("public surface", () => {
     type _1 = Assert<
       IsEqual<
         Awaited<ReturnType<typeof exchangeCode>>,
-        Result<ExtendedPrincipal, ForbiddenError | InvalidCodeError>
+        Result<PasskeyCodeExchangeResult, ForbiddenError | InvalidCodeError>
       >
     >
     type _2 = Assert<
-      IsEqual<Awaited<ReturnType<typeof verifyIdToken>>, Result<Principal, VerificationError>>
+      IsEqual<
+        Awaited<ReturnType<typeof verifyIdToken>>,
+        Result<PasskeyVerificationResult, VerificationError>
+      >
     >
     type _3 = Assert<
       IsEqual<
@@ -203,7 +206,7 @@ describe("public surface", () => {
     type SuccessBranch = Extract<ExchangeCodeResult, { success: true }>
     type ErrorBranch = Extract<ExchangeCodeResult, { success: false }>
 
-    type _1 = Assert<IsEqual<SuccessBranch, Ok<ExtendedPrincipal>>>
+    type _1 = Assert<IsEqual<SuccessBranch, Ok<PasskeyCodeExchangeResult>>>
     type _2 = Assert<IsEqual<ErrorBranch, Err<ForbiddenError> | Err<InvalidCodeError>>>
     type _3 = Assert<IsEqual<SuccessBranch["failure"], false>>
     type _4 = Assert<IsEqual<ErrorBranch["failure"], true>>

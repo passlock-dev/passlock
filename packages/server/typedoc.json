@@ -40,7 +40,7 @@
     "Clients",
     "Users",
     "Passkeys",
-    "Principal",
+    "Passkey verification",
     "Mailbox",
     "TOTP",
     "Authentication",

@@ -156,8 +156,10 @@ describe(verifyCredential.name, () => {
     _tag: "RegistrationSuccess",
     code: "dummyCode",
     id_token: "dummyIdToken",
-    principal: {
+    result: {
+      _tag: "PasskeyVerificationResult",
       authenticatorId: "dummyPasskeyId",
+      userId: "dummyUserId",
     },
   }
 
@@ -204,8 +206,10 @@ describe(registerPasskey.name, () => {
     _tag: "RegistrationSuccess",
     code: "dummyCode",
     id_token: "dummyIdToken",
-    principal: {
+    result: {
+      _tag: "PasskeyVerificationResult",
       authenticatorId: "dummyPasskeyId",
+      userId: "dummyUserId",
     },
   }
 

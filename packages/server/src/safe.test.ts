@@ -15,8 +15,8 @@ const readableChallenge = {
   expiresAt: 2,
 } as const
 
-const principalResponse = {
-  _tag: "ExtendedPrincipal",
+const exchangeResponse = {
+  _tag: "PasskeyCodeExchangeResult",
   id: "dummyAuthenticatorId",
   authenticatorId: "dummyAuthenticatorId",
   authenticatorType: "passkey",
@@ -43,13 +43,13 @@ describe("safe result envelopes", () => {
   it("decorates successful results without breaking _tag narrowing", async () => {
     globalThis.fetch = vi.fn<typeof fetch>(() =>
       Promise.resolve(
-        new Response(JSON.stringify(principalResponse), {
+        new Response(JSON.stringify(exchangeResponse), {
           status: 200,
         })
       )
     )
 
-    const { exchangeCode, isExtendedPrincipal } = await import("./index.js")
+    const { exchangeCode, isPasskeyCodeExchangeResult, Passlock } = await import("./index.js")
     const result = await exchangeCode({ code }, { apiKey, tenancyId })
 
     expect(result.success).toBe(true)
@@ -58,9 +58,13 @@ describe("safe result envelopes", () => {
       throw new Error("Expected a successful result")
     }
     expect(result.value).toBe(result)
-    expect(result._tag).toEqual("ExtendedPrincipal")
-    expect(isExtendedPrincipal(result)).toBe(true)
+    expect(result._tag).toEqual("PasskeyCodeExchangeResult")
+    expect(isPasskeyCodeExchangeResult(result)).toBe(true)
     expect(result.value.id).toEqual("dummyAuthenticatorId")
+    const classResult = await new Passlock({ apiKey, tenancyId }).exchangeCode({ code })
+    expect(classResult.success).toBe(true)
+    expect(classResult._tag).toEqual("PasskeyCodeExchangeResult")
+    expect(classResult).toEqual(result)
     expect(Object.keys(result)).not.toContain("success")
     expect(Object.keys(result)).not.toContain("failure")
     expect(Object.keys(result)).not.toContain("value")

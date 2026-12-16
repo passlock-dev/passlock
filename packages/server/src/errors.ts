@@ -63,7 +63,7 @@ export const isForbiddenError = isTagged<ForbiddenError>("@error/Forbidden")
 /**
  * Error payload returned when an exchanged code is invalid or expired.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export type InvalidCodeError = {
   _tag: "@error/InvalidCode"
@@ -73,7 +73,7 @@ export type InvalidCodeError = {
 /**
  * Type guard for {@link InvalidCodeError}.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const isInvalidCodeError = isTagged<InvalidCodeError>("@error/InvalidCode")
 
@@ -186,7 +186,7 @@ export const isChallengeRateLimitedError = isTagged<ChallengeRateLimitedError>(
 /**
  * Error payload returned when `verifyIdToken` cannot validate a token.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export type VerificationError = {
   _tag: "@error/Verification"
@@ -196,7 +196,7 @@ export type VerificationError = {
 /**
  * Type guard for {@link VerificationError}.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const isVerificationError = isTagged<VerificationError>("@error/Verification")
 

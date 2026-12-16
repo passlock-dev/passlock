@@ -9,7 +9,10 @@ import { Endpoint, makeEndpoint, makeRequest, TenancyId } from "../../internal/i
 import type { NetworkError } from "../../internal/network.js"
 import { Logger } from "../../logger.js"
 import type { PasslockOptions } from "../../options.js"
-import type { Principal } from "../../principal"
+import {
+  isPasskeyVerificationResult,
+  type PasskeyVerificationResult,
+} from "../../passkeyVerificationResult.js"
 import { DuplicatePasskeyError, OtherPasskeyError, PasskeyUnsupportedError } from "../errors.js"
 
 /**
@@ -76,7 +79,7 @@ export type RegistrationSuccess = {
   /**
    * Passlock identifiers for the newly registered passkey.
    */
-  principal: Principal
+  result: PasskeyVerificationResult
 
   /**
    * A signed JWT representing the newly registered passkey.
@@ -110,7 +113,11 @@ export const isRegistrationSuccess = (payload: unknown): payload is Registration
 
   if (!("_tag" in payload)) return false
   if (typeof payload._tag !== "string") return false
-  return payload._tag === "RegistrationSuccess"
+  return (
+    payload._tag === "RegistrationSuccess" &&
+    "result" in payload &&
+    isPasskeyVerificationResult(payload.result)
+  )
 }
 
 export type OptionsResponse = {
@@ -219,7 +226,7 @@ export const verifyCredential = (
     })
 
     yield* logger.logInfo(
-      `Passkey registered with id ${registrationResponse.principal.authenticatorId}`
+      `Passkey registered with id ${registrationResponse.result.authenticatorId}`
     )
 
     return registrationResponse

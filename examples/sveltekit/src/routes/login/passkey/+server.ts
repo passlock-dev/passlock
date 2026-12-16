@@ -23,26 +23,26 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 		return json({ error: 'Invalid request. Expected code.' }, { status: 400 });
 	}
 
-	const principal = await new Passlock(getPasslockConfig()).exchangeCode({
+	const exchangeResult = await new Passlock(getPasslockConfig()).exchangeCode({
 		code: payload.output.code
 	});
 
-	if (principal._tag !== 'ExtendedPrincipal') {
-		const status = principal._tag === '@error/InvalidCode' ? 401 : 500;
-		return json({ error: principal.message }, { status });
+	if (exchangeResult.failure) {
+		const status = exchangeResult._tag === '@error/InvalidCode' ? 401 : 500;
+		return json({ error: exchangeResult.message }, { status });
 	}
 
 	// The Passlock authenticator id is the bridge from WebAuthn identity to the
 	// local account stored in SQLite.
-	const user = await getUserByPasskeyId(principal.authenticatorId);
+	const user = await getUserByPasskeyId(exchangeResult.authenticatorId);
 	if (!user) {
 		return json({ error: 'No local user account is linked to this passkey.' }, { status: 404 });
 	}
 
 	if (
-		principal.userId !== user.userId ||
-		!principal.passkey?.verified ||
-		!principal.passkey.userVerified
+		exchangeResult.userId !== user.userId ||
+		!exchangeResult.passkey?.verified ||
+		!exchangeResult.passkey.userVerified
 	) {
 		return json(
 			{ error: 'A verified passkey belonging to this account is required.' },

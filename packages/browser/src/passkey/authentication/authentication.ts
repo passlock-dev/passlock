@@ -9,7 +9,10 @@ import { Endpoint, makeEndpoint, makeRequest, TenancyId } from "../../internal/i
 import type { NetworkError } from "../../internal/network.js"
 import { Logger } from "../../logger.js"
 import type { PasslockOptions } from "../../options.js"
-import type { Principal } from "../../principal"
+import {
+  isPasskeyVerificationResult,
+  type PasskeyVerificationResult,
+} from "../../passkeyVerificationResult.js"
 import { OrphanedPasskeyError, OtherPasskeyError, PasskeyUnsupportedError } from "../errors.js"
 
 /**
@@ -109,7 +112,7 @@ export type AuthenticationSuccess = {
   /**
    * Passlock identifiers for the authenticated passkey.
    */
-  principal: Principal
+  result: PasskeyVerificationResult
 
   /**
    * A signed JWT representing the authenticated passkey.
@@ -143,7 +146,11 @@ export const isAuthenticationSuccess = (payload: unknown): payload is Authentica
 
   if (!("_tag" in payload)) return false
   if (typeof payload._tag !== "string") return false
-  return payload._tag === AuthenticationSuccessTag
+  return (
+    payload._tag === AuthenticationSuccessTag &&
+    "result" in payload &&
+    isPasskeyVerificationResult(payload.result)
+  )
 }
 
 const removedAuthenticationOptionKeys = [
@@ -365,7 +372,7 @@ export const verifyCredential = (
     )
 
     yield* logger.logInfo(
-      `Passkey with id ${authenticationResponse.principal.authenticatorId} successfully authenticated`
+      `Passkey with id ${authenticationResponse.result.authenticatorId} successfully authenticated`
     )
 
     return authenticationResponse

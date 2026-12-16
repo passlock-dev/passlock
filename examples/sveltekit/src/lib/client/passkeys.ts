@@ -4,7 +4,7 @@
  * These functions own the part of the flow that must happen in the browser:
  * asking WebAuthn-capable devices to create, present, update, or delete a
  * passkey. Anything that requires server trust, such as exchanging a Passlock
- * code for a verified principal or mutating the Passlock vault, is delegated
+ * code for a verified passkey result or mutating the Passlock vault, is delegated
  * to SvelteKit endpoints.
  *
  * Each helper returns a discriminated union rather than throwing untyped

@@ -12,19 +12,19 @@ import {
 } from "../network.js"
 import { ForbiddenError, InvalidCodeError } from "../schemas/errors.js"
 import {
-  type ExtendedPrincipal,
-  ExtendedPrincipalSchema,
   IdTokenSchema,
-  type Principal,
-} from "../schemas/principal.js"
+  type PasskeyCodeExchangeResult,
+  PasskeyCodeExchangeResultSchema,
+  type PasskeyVerificationResult,
+} from "../schemas/passkeyResult.js"
 
 import type { AuthenticatedOptions, PasslockOptions } from "../shared.js"
 
 /**
  * Options for exchanging a short-lived Passlock code for an
- * {@link ExtendedPrincipal}.
+ * {@link PasskeyCodeExchangeResult}.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export interface ExchangeCodeOptions {
   /**
@@ -35,26 +35,26 @@ export interface ExchangeCodeOptions {
 
 /**
  * Exchange a short-lived Passlock code for details about the completed
- * registration or authentication operation.
+ * registration or authentication operation using `GET /v2/{tenancyId}/code/{code}`.
  *
- * @param options Principal-specific request options.
+ * @param options Code exchange request options.
  * @param config Shared Passlock configuration for the request.
  * @param fetchLayer Optional fetch service override for testing or custom runtimes.
- * @returns An Effect that succeeds with the resolved {@link ExtendedPrincipal}.
+ * @returns An Effect that succeeds with the resolved {@link PasskeyCodeExchangeResult}.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const exchangeCode = (
   options: ExchangeCodeOptions,
   config: AuthenticatedOptions,
   fetchLayer: Layer.Layer<NetworkFetch> = NetworkFetchLive
-): Effect.Effect<ExtendedPrincipal, InvalidCodeError | ForbiddenError> =>
+): Effect.Effect<PasskeyCodeExchangeResult, InvalidCodeError | ForbiddenError> =>
   pipe(
     Effect.gen(function* () {
       const baseUrl = config.endpoint ?? "https://api.passlock.dev"
       const { tenancyId } = config
       const { code } = options
-      const url = new URL(`/v2/${tenancyId}/principal/${code}`, baseUrl)
+      const url = new URL(`/v2/${tenancyId}/code/${code}`, baseUrl)
 
       const headers = {
         authorization: `Bearer ${config.apiKey}`,
@@ -62,11 +62,10 @@ export const exchangeCode = (
 
       const response = yield* fetchNetwork(url, "get", undefined, { headers })
 
-      const encoded: ExtendedPrincipal | InvalidCodeError | ForbiddenError = yield* matchStatus(
-        response,
-        {
+      const encoded: PasskeyCodeExchangeResult | InvalidCodeError | ForbiddenError =
+        yield* matchStatus(response, {
           "2xx": ({ json }) =>
-            pipe(json, Effect.flatMap(Schema.decodeUnknownEffect(ExtendedPrincipalSchema))),
+            pipe(json, Effect.flatMap(Schema.decodeUnknownEffect(PasskeyCodeExchangeResultSchema))),
           orElse: ({ json }) =>
             pipe(
               json,
@@ -74,12 +73,13 @@ export const exchangeCode = (
                 Schema.decodeUnknownEffect(Schema.Union([InvalidCodeError, ForbiddenError]))
               )
             ),
-        }
-      )
+        })
 
       return yield* pipe(
         Match.value(encoded),
-        Match.tag("ExtendedPrincipal", (principal) => Effect.succeed(principal)),
+        Match.tag("PasskeyCodeExchangeResult", (verificationResult) =>
+          Effect.succeed(verificationResult)
+        ),
         Match.tag("@error/InvalidCode", (err) => Effect.fail(err)),
         Match.tag("@error/Forbidden", (err) => Effect.fail(err)),
         Match.exhaustive
@@ -98,7 +98,7 @@ export const exchangeCode = (
  * Error returned when `verifyIdToken` cannot decode or validate the supplied
  * token.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export class VerificationError extends Data.TaggedError("@error/Verification")<{
   message: string
@@ -107,7 +107,7 @@ export class VerificationError extends Data.TaggedError("@error/Verification")<{
 /**
  * Options for locally verifying a Passlock `id_token`.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export interface VerifyIdTokenOptions {
   /**
@@ -122,16 +122,16 @@ export interface VerifyIdTokenOptions {
  * The JWKS endpoint is derived from `endpoint` and cached between calls in the
  * current process.
  *
- * @param options Principal-specific request options.
+ * @param options Code exchange request options.
  * @param config Shared Passlock configuration for token verification.
- * @returns An Effect that succeeds with a decoded {@link Principal}.
+ * @returns An Effect that succeeds with a decoded {@link PasskeyVerificationResult}.
  *
- * @category Principal
+ * @category Passkey verification
  */
 export const verifyIdToken = (
   options: VerifyIdTokenOptions,
   config: PasslockOptions
-): Effect.Effect<Principal, VerificationError> =>
+): Effect.Effect<PasskeyVerificationResult, VerificationError> =>
   pipe(
     Effect.gen(function* () {
       const JWKS = yield* Cache.get(remoteJwksCache, config.endpoint)
@@ -154,8 +154,8 @@ export const verifyIdToken = (
         _tag: "IdToken",
       })
 
-      const principal: Principal = {
-        _tag: "Principal",
+      const verificationResult: PasskeyVerificationResult = {
+        _tag: "PasskeyVerificationResult",
         id: idToken["jti"],
         authenticatorId: idToken["a:id"],
         authenticatorType: "passkey",
@@ -168,7 +168,7 @@ export const verifyIdToken = (
         userId: idToken.sub,
       }
 
-      return principal
+      return verificationResult
     }),
     Effect.catchTag("SchemaError", (err) => Effect.die(err))
   )
