@@ -4,6 +4,7 @@ node_modules
 **/docs/api/
 .DS_Store
 .vscode
+.codex
 .pnpm-store
 .deploy
 local.db
