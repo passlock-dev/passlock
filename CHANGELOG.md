@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+Upgrade dependencies
+
 ### Breaking changes
 
 - Passkey registration and authentication success responses use `result` with the `PasskeyVerificationResult` discriminator. Read `response.value.result` after checking `response.success` in the Browser SDK.
