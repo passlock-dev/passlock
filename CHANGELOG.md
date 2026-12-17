@@ -7,13 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-17
+
 ### Added
 
 - Tenancies now support multiple API keys. Tenant admins can now create and deploy a new API key before deleting the old one.
 
 ### Changed
 
-Upgrade dependencies
+- Upgrade dependencies
+- Passlock signup now requires email mailbox verification
 
 ### Breaking changes
 
