@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Tenancies now support multiple API keys. Tenant admins can now create and deploy a new API key before deleting the old one.
+
 ### Changed
 
 Upgrade dependencies
