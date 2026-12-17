@@ -48,7 +48,7 @@ or
 
 `passlock init`
 
-Follow the prompts
+Enter your name and email, then enter the six-digit code sent to that mailbox. Type `resend` at the code prompt to request another code. The CLI prints your development tenancy ID and API key only after verification. If signup already completed, sign in to the [Console](https://console.passlock.dev) to view or regenerate your API keys. Older CLI versions that call the one-step signup endpoint must be upgraded.
 
 ### Help
 
