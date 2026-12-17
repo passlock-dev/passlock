@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { superForm } from 'sveltekit-superforms';
 	import type { PageProps } from './$types';
 	import { resolve } from '$app/paths';
@@ -24,7 +25,7 @@
 </svelte:head>
 
 <div class="flex h-full w-full items-center justify-center">
-	<form method="post" use:enhance class="rounded-lg bg-base-200 p-10 pt-8">
+	<form method="post" {@attach fromAction(enhance)} class="rounded-lg bg-base-200 p-10 pt-8">
 		<h2 class="text-center text-xl font-semibold">Login</h2>
 
 		{#if $message?.type === 'notice'}

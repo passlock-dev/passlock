@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { superForm } from 'sveltekit-superforms';
 	import type { PageProps } from './$types';
 	import { resolve } from '$app/paths';
@@ -33,7 +34,7 @@
 			</p>
 		</div>
 
-		<form method="post" use:enhance class="w-full max-w-md">
+		<form method="post" {@attach fromAction(enhance)} class="w-full max-w-md">
 			<fieldset class="fieldset rounded-box border border-base-300 bg-base-200 p-10">
 				{#if $message?.type === 'notice'}
 					<p class="mb-4 max-w-sm text-sm text-error">{$message.text}</p>

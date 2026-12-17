@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import AccountReauthentication from '#lib/components/AccountReauthentication.svelte';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -225,7 +226,7 @@
 		</div>
 	{:else}
 		<fieldset class="mt-4 fieldset max-w-md rounded-lg bg-base-200 p-10 pt-8">
-			<form method="post" action="?/profile" use:profileEnhance>
+			<form method="post" action="?/profile" {@attach fromAction(profileEnhance)}>
 				<h2 class="text-center text-xl font-semibold">My account</h2>
 				<p class="mt-3 text-center text-sm text-base-content/80">
 					Update your name and keep your passkeys aligned with your account profile.
@@ -266,7 +267,7 @@
 
 			<div class="divider"></div>
 
-			<form method="post" action="?/email" use:accountEmailEnhance>
+			<form method="post" action="?/email" {@attach fromAction(accountEmailEnhance)}>
 				<h3 class="text-center text-xl font-semibold">Change email address</h3>
 				<p class="mt-3 text-center text-sm text-base-content/80">
 					We’ll send a verification code to your new email before updating your account.

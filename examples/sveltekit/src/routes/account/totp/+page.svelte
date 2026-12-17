@@ -135,9 +135,7 @@
 							width="256"
 							height="256" />
 						<p class="text-sm">Manual setup key (keep it secret):</p>
-						<code
-							class="mt-2 block rounded bg-base-100 p-3 break-all"
-							aria-label="Manual authenticator setup key">
+						<code class="mt-2 block rounded bg-base-100 p-3 break-all">
 							{setup.setup.secret}
 						</code>
 						<p class="mt-3 text-sm">

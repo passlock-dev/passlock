@@ -103,7 +103,7 @@
 						<div class="card-body gap-2 p-3">
 							<h3 class="card-title text-primary">
 								{#if feature.icon}
-									<svelte:component this={feature.icon} />
+									<feature.icon />
 								{/if}
 								{feature.title}
 							</h3>

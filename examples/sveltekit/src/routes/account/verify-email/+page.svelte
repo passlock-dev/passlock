@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { resolve } from '$app/paths';
 	import { superForm } from 'sveltekit-superforms';
 	import type { PageProps } from './$types';
@@ -35,7 +36,7 @@
 			Your account email will only change after you enter this code.
 		</p>
 
-		<form method="post" action="?/verify" use:enhance class="mt-6">
+		<form method="post" action="?/verify" {@attach fromAction(enhance)} class="mt-6">
 			<fieldset class="fieldset">
 				<TextInput
 					{superform}

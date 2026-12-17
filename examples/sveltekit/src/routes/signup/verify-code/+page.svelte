@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import { resolve } from '$app/paths';
 	import { superForm } from 'sveltekit-superforms';
 	import type { PageProps } from './$types';
@@ -31,7 +32,7 @@
 		</p>
 		<p class="mt-2 text-center text-sm text-base-content/80">Codes remain valid for 10 minutes.</p>
 
-		<form method="post" use:enhance class="mt-6">
+		<form method="post" {@attach fromAction(enhance)} class="mt-6">
 			<fieldset class="fieldset">
 				<TextInput
 					{superform}

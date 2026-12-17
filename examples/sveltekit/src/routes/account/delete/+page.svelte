@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { fromAction } from 'svelte/attachments';
 	import AccountReauthentication from '#lib/components/AccountReauthentication.svelte';
 	import { Passlock } from '@passlock/browser';
 	import { resolve } from '$app/paths';
@@ -57,7 +58,10 @@
 </svelte:head>
 
 <div class="flex h-full w-full items-center justify-center">
-	<form method="post" use:enhance class="w-full max-w-sm rounded-lg bg-base-200 p-10 pt-8">
+	<form
+		method="post"
+		{@attach fromAction(enhance)}
+		class="w-full max-w-sm rounded-lg bg-base-200 p-10 pt-8">
 		<h2 class="text-center text-xl font-semibold">Delete account</h2>
 		<p class="mt-3 text-center text-sm text-base-content/80">
 			This permanently deletes <span class="font-semibold">{data.user.email}</span>
